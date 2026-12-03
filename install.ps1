@@ -1,10 +1,15 @@
 #Requires -Version 5.1
+param(
+    [switch]$DownloadSingBox
+)
 $ErrorActionPreference = "Stop"
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     Write-Host "Requesting Administrator privileges..." -ForegroundColor Yellow
-    Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+    $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    if ($DownloadSingBox) { $argList += " -DownloadSingBox" }
+    Start-Process powershell.exe -ArgumentList $argList -Verb RunAs
     exit
 }
 
@@ -13,26 +18,55 @@ $SingBoxExe = Join-Path $BaseDir "sing-box.exe"
 $WatcherPath = Join-Path $BaseDir "watcher.ps1"
 $TaskName = "DiscordAutoRouter"
 
+# Pinned sing-box release and verified SHA-256 of sing-box.exe (v1.13.16 windows-amd64)
+$PinnedVersion = "v1.13.16"
+$PinnedUrl = "https://github.com/SagerNet/sing-box/releases/download/v1.13.16/sing-box-1.13.16-windows-amd64.zip"
+$ExpectedExeSha256 = "BA6BB0C067F546A58B1D572E91CBBD082068CF52AED4FB58008678D19F1DBEB2"
+
 Write-Host "=== SplitRouter Installer ===" -ForegroundColor Cyan
 
-# 1. Download sing-box.exe if missing
+# 1. Check for sing-box.exe (never download silently without explicit consent + SHA-256 verification)
 if (-not (Test-Path $SingBoxExe)) {
-    Write-Host "Downloading latest sing-box (windows-amd64)..." -ForegroundColor Yellow
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/SagerNet/sing-box/releases/latest" -Headers @{ "User-Agent" = "SplitRouter-Installer" }
-    $asset = $release.assets | Where-Object { $_.name -match "windows-amd64\.zip$" } | Select-Object -First 1
-    if (-not $asset) { throw "Could not find windows-amd64.zip in latest sing-box release." }
+    $wingetCmd = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $DownloadSingBox) {
+        Write-Host ""
+        Write-Host "sing-box.exe was not found in $BaseDir." -ForegroundColor Yellow
+        Write-Host "For your security, this installer does not download binaries automatically."
+        Write-Host "Options:"
+        Write-Host "  1) Download sing-box yourself from https://github.com/SagerNet/sing-box/releases and place sing-box.exe here."
+        if ($wingetCmd) {
+            Write-Host "  2) Install via winget: winget install SagerNet.SingBox"
+        }
+        Write-Host "  3) Download pinned $PinnedVersion now and verify SHA-256 ($ExpectedExeSha256)."
+        $choice = Read-Host "Download pinned $PinnedVersion with SHA-256 verification now? [y/N]"
+        if ($choice -notmatch '^(y|yes)$') {
+            Write-Host "Aborted. Place sing-box.exe in $BaseDir and re-run install.ps1." -ForegroundColor Yellow
+            exit 1
+        }
+    }
 
-    $zipPath = Join-Path $env:TEMP $asset.name
+    $zipPath = Join-Path $env:TEMP "sing-box-$PinnedVersion-windows-amd64.zip"
     $extractDir = Join-Path $env:TEMP "sing-box-extract"
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
-    if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
-    Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
-    $found = Get-ChildItem -Path $extractDir -Filter "sing-box.exe" -Recurse | Select-Object -First 1
-    if (-not $found) { throw "sing-box.exe not found inside archive." }
-    Copy-Item $found.FullName -Destination $SingBoxExe -Force
-    Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
-    Remove-Item $extractDir -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "Installed sing-box.exe ($($release.tag_name))" -ForegroundColor Green
+    try {
+        Write-Host "Downloading pinned sing-box $PinnedVersion..." -ForegroundColor Yellow
+        Invoke-WebRequest -Uri $PinnedUrl -OutFile $zipPath
+        if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
+        Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+
+        $found = Get-ChildItem -Path $extractDir -Filter "sing-box.exe" -Recurse | Select-Object -First 1
+        if (-not $found) { throw "sing-box.exe not found inside archive." }
+
+        $actualHash = (Get-FileHash -Path $found.FullName -Algorithm SHA256).Hash
+        if ($actualHash -ne $ExpectedExeSha256) {
+            throw "SHA-256 mismatch! Expected $ExpectedExeSha256, got $actualHash. Aborting for safety."
+        }
+
+        Copy-Item $found.FullName -Destination $SingBoxExe -Force
+        Write-Host "Verified SHA-256 and installed sing-box.exe ($PinnedVersion)." -ForegroundColor Green
+    } finally {
+        Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $extractDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 } else {
     Write-Host "sing-box.exe already present." -ForegroundColor Green
 }

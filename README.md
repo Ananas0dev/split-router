@@ -13,13 +13,17 @@ Route specific Windows apps (Discord, OBS, browsers, etc.) through your phone's 
 
 ## Install (Windows 10/11)
 
-```powershell
-git clone https://github.com/Ananas0dev/split-router.git "$env:USERPROFILE\split-router"
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\split-router\install.ps1"
-```
+1. Clone the repository:
+   ```powershell
+   git clone https://github.com/Ananas0dev/split-router.git "$env:USERPROFILE\split-router"
+   ```
+2. Place `sing-box.exe` in the folder (from [official sing-box releases](https://github.com/SagerNet/sing-box/releases)), or let `install.ps1` prompt you to fetch pinned `v1.13.16` with SHA-256 verification:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\split-router\install.ps1"
+   ```
 
 `install.ps1` will:
-1. Download the latest `sing-box.exe` (`windows-amd64`) if it isn't already in the folder.
+1. Check for `sing-box.exe` (never downloads silently; optional download is pinned to `v1.13.16` and verified against its SHA-256 hash).
 2. Set `fMinimizeConnections = 0` so Windows doesn't disconnect Wi-Fi when you plug in USB tethering.
 3. Register the `DiscordAutoRouter` startup task and open the dashboard at `http://127.0.0.1:9091/`.
 
