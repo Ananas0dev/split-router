@@ -133,7 +133,16 @@ try {
                 $secAdapter = Get-NetAdapter -Name $settings.secondaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
                 $priAdapter = Get-NetAdapter -Name $settings.primaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
                 $usagePath = Join-Path $BaseDir "usage.json"
-                $usageObj = if (Test-Path $usagePath) { Get-Content -Raw -Path $usagePath | ConvertFrom-Json } else { $null }
+                $usageObj = $script:lastUsageObj
+                if (Test-Path $usagePath) {
+                    try {
+                        $parsed = Get-Content -Raw -Path $usagePath | ConvertFrom-Json
+                        if ($parsed) {
+                            $usageObj = $parsed
+                            $script:lastUsageObj = $parsed
+                        }
+                    } catch {}
+                }
 
                 $payload = [ordered]@{
                     singBoxPid       = if ($sb) { $sb.Id } else { $null }

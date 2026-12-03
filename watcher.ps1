@@ -1,5 +1,9 @@
 $ErrorActionPreference = "SilentlyContinue"
 
+$createdNew = $false
+$script:watcherMutex = New-Object System.Threading.Mutex($true, "Local\AppRouteWatcherSingleInstance", [ref]$createdNew)
+if (-not $createdNew) { exit 0 }
+
 $BaseDir    = $PSScriptRoot
 $SingBoxExe = Join-Path $BaseDir "sing-box.exe"
 $ConfigPath = Join-Path $BaseDir "discord-usb.json"

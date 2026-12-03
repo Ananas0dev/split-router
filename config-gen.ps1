@@ -3,7 +3,9 @@ function Write-Utf8NoBom {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Content
     )
-    [System.IO.File]::WriteAllText($Path, $Content, (New-Object System.Text.UTF8Encoding($false)))
+    $tmp = "$Path.tmp"
+    [System.IO.File]::WriteAllText($tmp, $Content, (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -Path $tmp -Destination $Path -Force
 }
 
 function Get-RouterSettings {
