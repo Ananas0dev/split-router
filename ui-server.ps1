@@ -95,6 +95,34 @@ try {
                 continue
             }
 
+            if ($method -eq "GET" -and $path -eq "/assets/logo.svg") {
+                $svgPath = Join-Path (Join-Path $BaseDir "assets") "logo.svg"
+                if (Test-Path $svgPath) {
+                    $svg = Get-Content -Raw -Path $svgPath -Encoding UTF8
+                    Send-Response $ctx 200 "image/svg+xml; charset=utf-8" $svg
+                } else {
+                    Send-Response $ctx 404 "text/plain" "Not found"
+                }
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/assets/approute.ico") {
+                $icoPath = Join-Path (Join-Path $BaseDir "assets") "approute.ico"
+                if (Test-Path $icoPath) {
+                    $bytes = [System.IO.File]::ReadAllBytes($icoPath)
+                    $res = $ctx.Response
+                    $res.StatusCode = 200
+                    $res.ContentType = "image/x-icon"
+                    $res.Headers.Add("Cache-Control", "no-store")
+                    $res.ContentLength64 = $bytes.Length
+                    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                    $res.OutputStream.Close()
+                } else {
+                    Send-Response $ctx 404 "text/plain" "Not found"
+                }
+                continue
+            }
+
             if ($method -eq "GET" -and $path -eq "/api/status") {
                 $sb = Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Select-Object -First 1
                 $routeNow = "unknown"
