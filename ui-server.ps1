@@ -212,6 +212,15 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/route") {
                 $body = Read-JsonBody $req
+                if ($null -ne $body.autoSwitch) {
+                    $settings.autoSwitch = [bool]$body.autoSwitch
+                    Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                    Write-RouterLog "Auto-plug detection set to '$($settings.autoSwitch)' from UI" "INFO" $BaseDir
+                    if (-not $body.manualRoute) {
+                        Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                        continue
+                    }
+                }
                 $mode = [string]$body.manualRoute
                 $validTags = @("auto", "wifi-out") + @($settings.drivers | Where-Object { $_.enabled } | ForEach-Object { [string]$_.id })
                 if ($validTags -contains $mode) {

@@ -342,6 +342,7 @@
           <button type="button" data-route="phone-out" id="btnPhone">Phone</button>
           <button type="button" data-route="wifi-out" id="btnWifi">Primary</button>
         </div>
+        <button type="button" class="btn secondary" id="autoPlugBtn" title="Toggle automatic phone plug detection">Auto-Plug: ON</button>
         <button type="button" class="btn secondary" id="themeToggleBtn" aria-label="Toggle dark or light mode">Light</button>
       </div>
     </header>
@@ -715,6 +716,11 @@
         `<button type="button" class="${manual === b.route ? 'active' : ''}" onclick="setRouteMode('${b.route}')">${b.label}</button>`
       ).join('');
 
+      const autoPlugBtn = document.getElementById('autoPlugBtn');
+      const autoOn = settings.autoSwitch !== false;
+      autoPlugBtn.textContent = autoOn ? 'Auto-Plug: ON' : 'Auto-Plug: OFF';
+      autoPlugBtn.className = autoOn ? 'btn' : 'btn secondary';
+
       const addSel = document.getElementById('newAppMode');
       const curAdd = addSel.value;
       addSel.innerHTML = [
@@ -941,6 +947,17 @@
     document.getElementById('refreshLogsBtn').addEventListener('click', loadLogs);
     document.getElementById('connFilter').addEventListener('input', loadConnections);
     document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
+
+    document.getElementById('autoPlugBtn').addEventListener('click', async () => {
+      const cur = state.status?.settings?.autoSwitch !== false;
+      await api('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoSwitch: !cur })
+      });
+      toast(`Auto-plug detection ${!cur ? 'enabled' : 'paused (manual mode)'}`);
+      loadStatus();
+    });
 
     const themeBtn = document.getElementById('themeToggleBtn');
     function applyTheme(t) {

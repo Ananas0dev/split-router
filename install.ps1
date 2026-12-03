@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 param(
-    [switch]$DownloadSingBox
+    [switch]$DownloadSingBox,
+    [switch]$SkipPolicy
 )
 $ErrorActionPreference = "Stop"
 
@@ -87,11 +88,18 @@ if (Test-Path $TrayCs) {
     }
 }
 
-# 3. Backup WcmSvc policy to windows-undo.json before setting fMinimizeConnections = 0
-Backup-WcmPolicy -BaseDir $BaseDir
-New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Force | Out-Null
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Name "fMinimizeConnections" -Type DWord -Value 0
-Write-Host "Configured Windows WcmSvc fMinimizeConnections = 0 (backed up to windows-undo.json)." -ForegroundColor Green
+# 3. Backup WcmSvc policy to windows-undo.json before setting fMinimizeConnections = 0 (optional)
+if (-not $SkipPolicy) {
+    $polChoice = Read-Host "Prevent Windows from auto-disconnecting Wi-Fi when USB tethering connects (sets WcmSvc fMinimizeConnections=0, backed up for uninstall)? [Y/n]"
+    if ($polChoice -eq "" -or $polChoice -match '^(y|yes)$') {
+        Backup-WcmPolicy -BaseDir $BaseDir
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Force | Out-Null
+        Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Name "fMinimizeConnections" -Type DWord -Value 0
+        Write-Host "Configured Windows WcmSvc fMinimizeConnections = 0 (backed up to windows-undo.json)." -ForegroundColor Green
+    } else {
+        Write-Host "Skipped WcmSvc policy change." -ForegroundColor Yellow
+    }
+}
 
 # 4. Register and start DiscordAutoRouter (elevated watcher + sing-box)
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$WatcherPath`"" -WorkingDirectory $BaseDir

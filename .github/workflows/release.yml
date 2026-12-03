@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile SplitRouterTray.exe
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:windir "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize /win32icon:"assets\approute.ico" /out:"SplitRouterTray.exe" /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "tray\SplitRouterTray.cs"
+
+      - name: Package AppRoute-win-x64.zip
+        shell: pwsh
+        run: |
+          $stage = "stage\AppRoute"
+          New-Item -ItemType Directory -Path "$stage\ui", "$stage\tray", "$stage\assets" -Force | Out-Null
+          Copy-Item Install.bat, Uninstall.bat, Start-UI.bat, install.ps1, uninstall.ps1, watcher.ps1, ui-server.ps1, config-gen.ps1, settings.json, discord-usb.json, SplitRouterTray.exe, LICENSE, README.md $stage
+          Copy-Item ui\index.html "$stage\ui\index.html"
+          Copy-Item tray\SplitRouterTray.cs "$stage\tray\SplitRouterTray.cs"
+          Copy-Item assets\logo.svg, assets\approute.ico "$stage\assets"
+          Compress-Archive -Path "$stage\*" -DestinationPath "AppRoute-win-x64.zip" -Force
+          $hash = (Get-FileHash "AppRoute-win-x64.zip" -Algorithm SHA256).Hash
+          "$hash  AppRoute-win-x64.zip" | Set-Content -Path "SHA256SUMS.txt" -Encoding ASCII
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            AppRoute-win-x64.zip
+            SHA256SUMS.txt

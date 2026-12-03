@@ -282,8 +282,13 @@ while ($true) {
 
     $validTags = @("wifi-out") + @($settings.drivers | Where-Object { $_.enabled } | ForEach-Object { [string]$_.id })
     $manual = [string]$settings.manualRoute
+    $autoEnabled = if ($null -eq $settings.autoSwitch) { $true } else { [bool]$settings.autoSwitch }
 
-    if ($manual -and $manual -ne "auto" -and ($validTags -contains $manual)) {
+    if (-not $autoEnabled) {
+        # Auto-plug detection disabled: hold user's manual selection without probing or switching
+        $desired = if ($manual -and $manual -ne "auto" -and ($validTags -contains $manual)) { $manual } elseif ($currentState) { $currentState } else { "wifi-out" }
+        $probeFailCount = 0
+    } elseif ($manual -and $manual -ne "auto" -and ($validTags -contains $manual)) {
         $desired = $manual
         $probeFailCount = 0
     } elseif ($usage.capReached) {
@@ -322,15 +327,17 @@ while ($true) {
         }
     }
 
-    # Update per-app dedicated auto-<driverId> selectors if any app uses mode "auto:<driverId>"
-    $usedAutoTargets = @($settings.apps | Where-Object { $_.enabled -and $_.mode -like "auto:*" } | ForEach-Object { $_.mode.Substring(5) } | Select-Object -Unique)
-    foreach ($drvId in $usedAutoTargets) {
-        $drvDesired = if (-not $usage.capReached -and $driverProbeMap[$drvId]) { $drvId } else { "wifi-out" }
-        if ($perDriverState[$drvId] -ne $drvDesired) {
-            try {
-                Set-AutoRoute -SelectorTag "auto-$drvId" -TargetOutbound $drvDesired -MatchMode "auto:$drvId" -Settings $settings
-                $perDriverState[$drvId] = $drvDesired
-            } catch {}
+    # Update per-app dedicated auto-<driverId> selectors if autoSwitch is enabled
+    if ($autoEnabled) {
+        $usedAutoTargets = @($settings.apps | Where-Object { $_.enabled -and $_.mode -like "auto:*" } | ForEach-Object { $_.mode.Substring(5) } | Select-Object -Unique)
+        foreach ($drvId in $usedAutoTargets) {
+            $drvDesired = if (-not $usage.capReached -and $driverProbeMap[$drvId]) { $drvId } else { "wifi-out" }
+            if ($perDriverState[$drvId] -ne $drvDesired) {
+                try {
+                    Set-AutoRoute -SelectorTag "auto-$drvId" -TargetOutbound $drvDesired -MatchMode "auto:$drvId" -Settings $settings
+                    $perDriverState[$drvId] = $drvDesired
+                } catch {}
+            }
         }
     }
     Start-Sleep -Seconds 2

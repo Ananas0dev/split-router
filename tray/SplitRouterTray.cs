@@ -41,6 +41,7 @@ namespace SplitRouterTray
 
         private readonly ToolStripMenuItem _statusItem;
         private readonly ToolStripMenuItem _usageItem;
+        private readonly ToolStripMenuItem _autoPlugItem;
         private readonly ToolStripMenuItem _modeAuto;
         private readonly ToolStripMenuItem _modePhone;
         private readonly ToolStripMenuItem _modeWifi;
@@ -56,8 +57,9 @@ namespace SplitRouterTray
             _blueIcon  = CreateDotIcon(Color.FromArgb(59, 130, 246));
             _amberIcon = CreateDotIcon(Color.FromArgb(245, 158, 11));
 
-            _statusItem = new ToolStripMenuItem("Route: checking...") { Enabled = false };
-            _usageItem  = new ToolStripMenuItem("Usage: 0.0 MB today | 0.0 MB month") { Enabled = false };
+            _statusItem   = new ToolStripMenuItem("Route: checking...") { Enabled = false };
+            _usageItem    = new ToolStripMenuItem("Usage: 0.0 MB today | 0.0 MB month") { Enabled = false };
+            _autoPlugItem = new ToolStripMenuItem("Auto-Detect on Plug", null, (s, e) => ToggleAutoPlug());
 
             _modeAuto  = new ToolStripMenuItem("Auto (Plug & Probe)", null, (s, e) => SetMode("auto"));
             _modePhone = new ToolStripMenuItem("Force PhoneUSB", null, (s, e) => SetMode("phone-out"));
@@ -67,6 +69,7 @@ namespace SplitRouterTray
             menu.Items.Add(_statusItem);
             menu.Items.Add(_usageItem);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(_autoPlugItem);
             menu.Items.Add(_modeAuto);
             menu.Items.Add(_modePhone);
             menu.Items.Add(_modeWifi);
@@ -142,6 +145,7 @@ namespace SplitRouterTray
 
             int apiPort = settings != null && settings.ContainsKey("apiPort") ? Convert.ToInt32(settings["apiPort"]) : 9090;
             string manualRoute = settings != null && settings.ContainsKey("manualRoute") ? Convert.ToString(settings["manualRoute"]) : "auto";
+            bool autoSwitch = settings == null || !settings.ContainsKey("autoSwitch") || Convert.ToBoolean(settings["autoSwitch"]);
 
             string routeNow = "wifi-out";
             try
@@ -186,9 +190,27 @@ namespace SplitRouterTray
             _statusItem.Text = string.Format("Route: {0} | Rate: {1:0.0} KB/s{2}", routeNow, rateKBs, capReached ? " [CAP]" : "");
             _usageItem.Text  = string.Format("PhoneUSB: {0:0.0} MB today | {1:0.0} MB month", dailyMB, monthlyMB);
 
-            _modeAuto.Checked  = manualRoute == "auto";
-            _modePhone.Checked = manualRoute == "phone-out";
-            _modeWifi.Checked  = manualRoute == "wifi-out";
+            _autoPlugItem.Checked = autoSwitch;
+            _modeAuto.Checked     = manualRoute == "auto";
+            _modePhone.Checked    = manualRoute == "phone-out";
+            _modeWifi.Checked     = manualRoute == "wifi-out";
+        }
+
+        private void ToggleAutoPlug()
+        {
+            try
+            {
+                var settings = ReadJsonFile("settings.json");
+                bool cur = settings == null || !settings.ContainsKey("autoSwitch") || Convert.ToBoolean(settings["autoSwitch"]);
+                int uiPort = settings != null && settings.ContainsKey("uiPort") ? Convert.ToInt32(settings["uiPort"]) : 9091;
+                using (var wc = new WebClient())
+                {
+                    wc.Headers[HttpRequestHeader.ContentType] = "application/json";
+                    wc.UploadString("http://127.0.0.1:" + uiPort + "/api/route", "POST", "{\"autoSwitch\":" + (!cur ? "true" : "false") + "}");
+                }
+            }
+            catch { }
+            RefreshState();
         }
 
         private void SetMode(string mode)
