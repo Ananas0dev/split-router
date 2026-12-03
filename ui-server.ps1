@@ -6,6 +6,28 @@ $UiHtmlPath = Join-Path (Join-Path $BaseDir "ui") "index.html"
 
 . (Join-Path $BaseDir "config-gen.ps1")
 
+function Read-LogTail {
+    param([string]$FilePath, [int]$Tail = 150)
+    if (-not (Test-Path $FilePath)) { return @() }
+    $fs = $null
+    $sr = $null
+    try {
+        $fs = New-Object System.IO.FileStream($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+        $lines = New-Object System.Collections.Generic.List[string]
+        while (-not $sr.EndOfStream) {
+            $lines.Add($sr.ReadLine())
+        }
+        if ($lines.Count -le $Tail) { return $lines.ToArray() }
+        return $lines.GetRange($lines.Count - $Tail, $Tail).ToArray()
+    } catch {
+        return @("[error reading log: $($_.Exception.Message)]")
+    } finally {
+        if ($sr) { $sr.Dispose() }
+        if ($fs) { $fs.Dispose() }
+    }
+}
+
 function Send-Response {
     param(
         $Context,
@@ -148,8 +170,8 @@ try {
             if ($method -eq "GET" -and $path -eq "/api/logs") {
                 $routerLogPath = Join-Path (Join-Path $BaseDir "logs") "router.log"
                 $sbLogPath = Join-Path (Join-Path $BaseDir "logs") "sing-box.log"
-                $routerLines = if (Test-Path $routerLogPath) { @([System.IO.File]::ReadAllLines($routerLogPath) | Select-Object -Last 150) } else { @() }
-                $sbLines = if (Test-Path $sbLogPath) { @([System.IO.File]::ReadAllLines($sbLogPath) | Select-Object -Last 150) } else { @() }
+                $routerLines = @(Read-LogTail -FilePath $routerLogPath -Tail 150)
+                $sbLines = @(Read-LogTail -FilePath $sbLogPath -Tail 150)
                 $payload = [ordered]@{
                     router  = $routerLines
                     singBox = $sbLines

@@ -246,6 +246,7 @@ $probeFailCount = 0
 while ($true) {
     $settings = Get-RouterSettings -BaseDir $BaseDir
     Ensure-SingBox -Settings $settings
+    Ensure-UiServer -Settings $settings
 
     $priMetric = if ($settings.primaryMetric) { [int]$settings.primaryMetric } else { 10 }
     $priIf = Get-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue
