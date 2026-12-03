@@ -20,6 +20,18 @@
       --cyan: #06b6d4;
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color-scheme: dark;
+    }
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --border: #d5dde8;
+      --text: #111827;
+      --muted: #5b677a;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      color-scheme: light;
     }
     * { box-sizing: border-box; }
     body {
@@ -310,8 +322,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>SplitRouter <span class="badge phone" id="routeBadge">loading...</span></h1>
-        <p>Per-application split routing for Windows (Primary Wi-Fi/LAN + Auto Phone USB Tethering)</p>
+        <h1>SplitRouter <span class="badge phone" id="routeBadge">...</span></h1>
       </div>
       <div class="status-strip">
         <span class="pill"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
@@ -322,6 +333,7 @@
           <button type="button" data-route="phone-out" id="btnPhone">Phone</button>
           <button type="button" data-route="wifi-out" id="btnWifi">Primary</button>
         </div>
+        <button type="button" class="btn secondary" id="themeToggleBtn" aria-label="Toggle dark or light mode">Light</button>
       </div>
     </header>
 
@@ -900,8 +912,9 @@
         const data = await api('/api/logs');
         const rBox = document.getElementById('routerLogBox');
         const sBox = document.getElementById('sbLogBox');
-        rBox.textContent = (data.router || []).join('\n') || '(no router logs yet)';
-        sBox.textContent = (data.singBox || []).join('\n') || '(no sing-box logs yet)';
+        const fmtLog = arr => (arr || []).map(l => typeof l === 'string' ? l : (l?.value ?? JSON.stringify(l))).join('\n');
+        rBox.textContent = fmtLog(data.router) || '(no router logs yet)';
+        sBox.textContent = fmtLog(data.singBox) || '(no sing-box logs yet)';
         rBox.scrollTop = rBox.scrollHeight;
         sBox.scrollTop = sBox.scrollHeight;
       } catch {}
@@ -916,6 +929,17 @@
     document.getElementById('refreshLogsBtn').addEventListener('click', loadLogs);
     document.getElementById('connFilter').addEventListener('input', loadConnections);
     document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
+
+    const themeBtn = document.getElementById('themeToggleBtn');
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('splitrouter-theme', t);
+      themeBtn.textContent = t === 'light' ? 'Dark' : 'Light';
+    }
+    applyTheme(localStorage.getItem('splitrouter-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
+    themeBtn.addEventListener('click', () => {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+    });
 
     loadAdapters().then(() => loadStatus());
     loadConnections();

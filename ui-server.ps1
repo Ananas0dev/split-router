@@ -148,8 +148,8 @@ try {
             if ($method -eq "GET" -and $path -eq "/api/logs") {
                 $routerLogPath = Join-Path (Join-Path $BaseDir "logs") "router.log"
                 $sbLogPath = Join-Path (Join-Path $BaseDir "logs") "sing-box.log"
-                $routerLines = if (Test-Path $routerLogPath) { @(Get-Content -Path $routerLogPath -Tail 150) } else { @() }
-                $sbLines = if (Test-Path $sbLogPath) { @(Get-Content -Path $sbLogPath -Tail 150) } else { @() }
+                $routerLines = if (Test-Path $routerLogPath) { @([System.IO.File]::ReadAllLines($routerLogPath) | Select-Object -Last 150) } else { @() }
+                $sbLines = if (Test-Path $sbLogPath) { @([System.IO.File]::ReadAllLines($sbLogPath) | Select-Object -Last 150) } else { @() }
                 $payload = [ordered]@{
                     router  = $routerLines
                     singBox = $sbLines
