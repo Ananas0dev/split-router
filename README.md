@@ -1,37 +1,39 @@
 # SplitRouter
 
-Per-application split routing for Windows powered by **sing-box** + a zero-dependency PowerShell Web Dashboard.
+Route specific Windows apps (Discord, OBS, browsers, etc.) through your phone's USB tethering or a second network adapter while keeping everything else on Wi-Fi or LAN.
 
-Route specific apps (like `Discord.exe`, `obs64.exe`, etc.) over your **phone USB tethering** (or any secondary network driver) automatically when plugged in, while keeping **Wi-Fi / primary LAN** active and untouched for everything else.
+![SplitRouter Dashboard](assets/dashboard.png)
 
-## Features
+## Why / Use Cases
 
-- **Auto Phone Detection:** Watches for Android/Samsung USB RNDIS (`Remote NDIS|Samsung.*USB|Android`) or custom driver regexes, resolves adapter name conflicts automatically, sets low-priority IPv4 metric (`100`) on the phone adapter, disables IPv6 on it, and keeps Wi-Fi at metric `10`.
-- **Zero-Drop Switching:** Flips the `discord-route` selector between `phone-out` and `wifi-out` and resets only the affected app sockets—games, browsers, and downloads stay on Wi-Fi without dropping.
-- **Web Dashboard (`http://127.0.0.1:9091`):**
-  - **Connections:** Live view of every active socket, its destination, rule, outbound (`phone-out` vs `wifi-out`), bandwidth, and a 1-click **Kill** button.
-  - **Applications:** Add/remove `.exe` apps (with running-process autocomplete) and choose `Auto-Switch`, `Always Secondary`, or `Always Primary`.
-  - **Drivers & Adapters:** Inspect all Windows network adapters, change primary/secondary adapter names & metrics, and pick driver detection presets (Android/Samsung USB, Apple iPhone USB, USB-to-Ethernet, or custom regex).
-  - **Logs:** Live tail of `logs/router.log` and `logs/sing-box.log`.
+- **Keep Discord voice clear while gaming or downloading:** Send `Discord.exe` over 4G/5G USB tethering so Steam/Battle.net downloads or Wi-Fi packet loss don't lag your call.
+- **Zero-drop plug & unplug:** Plug in your phone and only the selected apps switch to `phone-out`. Unplug it and they fall back to `wifi-out` without touching other open connections.
+- **Stream on a separate connection:** Route `obs64.exe` over a second adapter (USB-to-Ethernet, mobile hotspot, or iPhone USB) while your game stays on your main connection.
+- **Bypass ISP/Wi-Fi restrictions per app:** Keep work, games, or browsers on Wi-Fi and push only blocked or latency-sensitive apps through mobile data.
 
-## Fast Install (Windows 10/11)
+## Install (Windows 10/11)
 
-1. Clone the repository:
-   ```powershell
-   git clone https://github.com/Ananas0dev/split-router.git C:\Tools\split-router
-   cd C:\Tools\split-router
-   ```
-2. Run the installer (downloads `sing-box.exe`, configures Windows `fMinimizeConnections = 0` so Wi-Fi stays connected, registers the `DiscordAutoRouter` startup task, and opens the dashboard):
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
-
-Or one-line PowerShell install:
 ```powershell
-git clone https://github.com/Ananas0dev/split-router.git "$env:USERPROFILE\split-router"; powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\split-router\install.ps1"
+git clone https://github.com/Ananas0dev/split-router.git "$env:USERPROFILE\split-router"
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\split-router\install.ps1"
 ```
 
-## Dashboard & Uninstall
+`install.ps1` will:
+1. Download the latest `sing-box.exe` (`windows-amd64`) if it isn't already in the folder.
+2. Set `fMinimizeConnections = 0` so Windows doesn't disconnect Wi-Fi when you plug in USB tethering.
+3. Register the `DiscordAutoRouter` startup task and open the dashboard at `http://127.0.0.1:9091/`.
 
-- **Open Dashboard:** Double-click `Start-UI.bat` or open `http://127.0.0.1:9091/` (also added to your Desktop).
-- **Uninstall:** Run `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1`.
+## Dashboard (`http://127.0.0.1:9091/`)
+
+- **Connections:** See every active app socket, its destination, outbound (`phone-out` or `wifi-out`), bandwidth, and kill individual connections.
+- **Applications:** Add or remove `.exe` apps and set each to `Auto-Switch`, `Always Secondary`, or `Always Primary`.
+- **Drivers & Adapters:** Pick your primary/secondary adapters, set IPv4 metrics, and choose a driver detection regex (Android/Samsung RNDIS, Apple iPhone USB, USB-to-Ethernet, or custom).
+- **Logs:** View `logs/router.log` and `logs/sing-box.log`.
+
+Open the dashboard anytime with `Start-UI.bat` or the Desktop shortcut.
+
+## Uninstall
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
