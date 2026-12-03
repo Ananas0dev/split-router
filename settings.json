@@ -8,6 +8,18 @@
   "manualRoute": "auto",
   "uiPort": 9091,
   "apiPort": 9090,
+  "drivers": [
+    {
+      "id": "phone-out",
+      "label": "Phone USB",
+      "interfaceName": "PhoneUSB",
+      "metric": 100,
+      "driverPattern": "Remote NDIS|Samsung.*USB|Android",
+      "disableIpv6": true,
+      "autoDetect": true,
+      "enabled": true
+    }
+  ],
   "apps": [
     {
       "name": "Discord.exe",

@@ -2,22 +2,42 @@ function Get-RouterSettings {
     param([string]$BaseDir = $PSScriptRoot)
     $settingsPath = Join-Path $BaseDir "settings.json"
     if (Test-Path $settingsPath) {
-        return (Get-Content -Raw -Path $settingsPath | ConvertFrom-Json)
+        $s = Get-Content -Raw -Path $settingsPath | ConvertFrom-Json
+    } else {
+        $s = [PSCustomObject]@{
+            primaryInterface   = "Wi-Fi"
+            primaryMetric      = 10
+            secondaryInterface = "PhoneUSB"
+            secondaryMetric    = 100
+            driverPattern      = "Remote NDIS|Samsung.*USB|Android"
+            autoSwitch         = $true
+            manualRoute        = "auto"
+            uiPort             = 9091
+            apiPort            = 9090
+            drivers            = @()
+            apps               = @(
+                [PSCustomObject]@{ name = "Discord.exe"; mode = "auto"; enabled = $true }
+            )
+        }
     }
-    return [PSCustomObject]@{
-        primaryInterface   = "Wi-Fi"
-        primaryMetric      = 10
-        secondaryInterface = "PhoneUSB"
-        secondaryMetric    = 100
-        driverPattern      = "Remote NDIS|Samsung.*USB|Android"
-        autoSwitch         = $true
-        manualRoute        = "auto"
-        uiPort             = 9091
-        apiPort            = 9090
-        apps               = @(
-            [PSCustomObject]@{ name = "Discord.exe"; mode = "auto"; enabled = $true }
-        )
+    if (-not $s.drivers -or $s.drivers.Count -eq 0) {
+        $secName = if ($s.secondaryInterface) { $s.secondaryInterface } else { "PhoneUSB" }
+        $secMetric = if ($s.secondaryMetric) { [int]$s.secondaryMetric } else { 100 }
+        $pat = if ($s.driverPattern) { $s.driverPattern } else { "Remote NDIS|Samsung.*USB|Android" }
+        $s | Add-Member -NotePropertyName "drivers" -NotePropertyValue @(
+            [PSCustomObject]@{
+                id            = "phone-out"
+                label         = "Phone USB"
+                interfaceName = $secName
+                metric        = $secMetric
+                driverPattern = $pat
+                disableIpv6   = $true
+                autoDetect    = $true
+                enabled       = $true
+            }
+        ) -Force
     }
+    return $s
 }
 
 function Save-RouterSettings {
@@ -26,7 +46,7 @@ function Save-RouterSettings {
         [string]$BaseDir = $PSScriptRoot
     )
     $settingsPath = Join-Path $BaseDir "settings.json"
-    $json = $Settings | ConvertTo-Json -Depth 6
+    $json = $Settings | ConvertTo-Json -Depth 8
     [System.IO.File]::WriteAllText($settingsPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
@@ -52,24 +72,30 @@ function Write-RouterLog {
 function Update-SingBoxConfig {
     param([string]$BaseDir = $PSScriptRoot)
     $s = Get-RouterSettings -BaseDir $BaseDir
-    $logFile = (Join-Path (Join-Path $BaseDir "logs") "sing-box.log") -replace '\\', '/'
     $logDir = Join-Path $BaseDir "logs"
     if (-not (Test-Path $logDir)) {
         New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     }
+    $logFile = (Join-Path $logDir "sing-box.log") -replace '\\', '/'
+
+    $enabledDrivers = @($s.drivers | Where-Object { $_.enabled -and $_.interfaceName })
+    $driverTags = @($enabledDrivers | ForEach-Object { [string]$_.id })
 
     $autoApps = @()
-    $phoneApps = @()
-    $wifiApps = @()
+    $appsByTarget = @{}
 
     foreach ($app in $s.apps) {
         if (-not $app.enabled) { continue }
         $name = [string]$app.name
         if ([string]::IsNullOrWhiteSpace($name)) { continue }
-        switch ($app.mode) {
-            "phone-out" { $phoneApps += $name }
-            "wifi-out"  { $wifiApps  += $name }
-            default     { $autoApps  += $name }
+        $mode = [string]$app.mode
+        if (-not $mode -or $mode -eq "auto") {
+            $autoApps += $name
+        } elseif ($mode -eq "wifi-out" -or ($driverTags -contains $mode)) {
+            if (-not $appsByTarget.ContainsKey($mode)) { $appsByTarget[$mode] = @() }
+            $appsByTarget[$mode] += $name
+        } else {
+            $autoApps += $name
         }
     }
 
@@ -80,11 +106,33 @@ function Update-SingBoxConfig {
     if ($autoApps.Count -gt 0) {
         $rules += [ordered]@{ process_name = $autoApps; outbound = "discord-route" }
     }
-    if ($phoneApps.Count -gt 0) {
-        $rules += [ordered]@{ process_name = $phoneApps; outbound = "phone-out" }
+    foreach ($target in $appsByTarget.Keys) {
+        $rules += [ordered]@{ process_name = @($appsByTarget[$target]); outbound = $target }
     }
-    if ($wifiApps.Count -gt 0) {
-        $rules += [ordered]@{ process_name = $wifiApps; outbound = "wifi-out" }
+
+    $outbounds = @(
+        [ordered]@{
+            type           = "direct"
+            tag            = "wifi-out"
+            bind_interface = $s.primaryInterface
+        }
+    )
+    $selectorOutbounds = @("wifi-out")
+    foreach ($drv in $enabledDrivers) {
+        $tag = [string]$drv.id
+        $outbounds += [ordered]@{
+            type           = "direct"
+            tag            = $tag
+            bind_interface = [string]$drv.interfaceName
+        }
+        $selectorOutbounds += $tag
+    }
+    $outbounds += [ordered]@{
+        type                        = "selector"
+        tag                         = "discord-route"
+        outbounds                   = $selectorOutbounds
+        default                     = "wifi-out"
+        interrupt_exist_connections = $true
     }
 
     $cfg = [ordered]@{
@@ -118,25 +166,7 @@ function Update-SingBoxConfig {
                 stack        = "gvisor"
             }
         )
-        outbounds = @(
-            [ordered]@{
-                type           = "direct"
-                tag            = "wifi-out"
-                bind_interface = $s.primaryInterface
-            }
-            [ordered]@{
-                type           = "direct"
-                tag            = "phone-out"
-                bind_interface = $s.secondaryInterface
-            }
-            [ordered]@{
-                type                      = "selector"
-                tag                       = "discord-route"
-                outbounds                 = @("wifi-out", "phone-out")
-                default                   = "wifi-out"
-                interrupt_exist_connections = $true
-            }
-        )
+        outbounds = $outbounds
         route = [ordered]@{
             find_process = $true
             rules        = $rules

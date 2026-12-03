@@ -415,47 +415,45 @@
     <!-- Drivers & Adapters Tab -->
     <section role="tabpanel" id="panel-drivers" aria-labelledby="tab-drivers" hidden>
       <div class="panel">
-        <form id="driversForm">
-          <div class="grid-2">
-            <div>
-              <div class="field">
-                <label for="primaryInterface">Primary Interface Name</label>
-                <input type="text" id="primaryInterface" required />
-              </div>
-              <div class="field">
-                <label for="primaryMetric">Primary IPv4 Metric (lower = higher priority)</label>
-                <input type="number" id="primaryMetric" min="1" max="9999" required />
-              </div>
-            </div>
-            <div>
-              <div class="field">
-                <label for="secondaryInterface">Secondary / Phone Interface Name</label>
-                <input type="text" id="secondaryInterface" required />
-              </div>
-              <div class="field">
-                <label for="secondaryMetric">Secondary IPv4 Metric</label>
-                <input type="number" id="secondaryMetric" min="1" max="9999" required />
-              </div>
+        <div class="toolbar">
+          <div>
+            <strong>Default / Primary Interface</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Fallback route for all apps unless matched by a driver rule below.</div>
+          </div>
+          <button class="btn secondary" id="refreshAdaptersBtn">Refresh Adapters</button>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="primarySelect">Primary Adapter (choose or type manually)</label>
+            <div class="row">
+              <select id="primarySelect" style="flex:1;min-width:220px"></select>
+              <input type="text" id="primaryInterface" placeholder="Custom adapter name" style="flex:1;min-width:160px;display:none" />
             </div>
           </div>
           <div class="field">
-            <label for="driverPattern">Auto-Detect Driver Description Regex</label>
-            <input type="text" id="driverPattern" class="mono" required />
-            <div class="presets">
-              <button type="button" class="preset-btn" data-pattern="Remote NDIS|Samsung.*USB|Android">Samsung / Android USB RNDIS</button>
-              <button type="button" class="preset-btn" data-pattern="Apple Mobile Device Ethernet">Apple iPhone USB</button>
-              <button type="button" class="preset-btn" data-pattern="Remote NDIS|Samsung.*USB|Android|Apple Mobile Device Ethernet">Android + iPhone USB</button>
-              <button type="button" class="preset-btn" data-pattern="ASIX|Realtek USB|USB.*Ethernet">USB-to-Ethernet Dongle</button>
-            </div>
+            <label for="primaryMetric">Primary IPv4 Metric (lower = higher priority)</label>
+            <input type="number" id="primaryMetric" min="1" max="9999" required />
           </div>
-          <button type="submit" class="btn">Save Driver Settings &amp; Reload sing-box</button>
-        </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <strong>Additional Driver &amp; Interface Profiles</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Add as many secondary drivers as you want (Phone USB, iPhone, USB-to-LAN, etc.).</div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn secondary" id="addDriverBtn">+ Add Driver Profile</button>
+            <button type="button" class="btn" id="saveDriversBtn">Save &amp; Reload sing-box</button>
+          </div>
+        </div>
+        <div id="driversList" style="display:flex;flex-direction:column;gap:12px"></div>
       </div>
 
       <div class="panel">
         <div class="toolbar">
           <strong>Detected Windows Network Adapters</strong>
-          <button class="btn secondary" id="refreshAdaptersBtn">Refresh Adapters</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -499,9 +497,18 @@
   <script>
     const state = {
       status: null,
+      adapters: [],
+      driversDraft: [],
       paused: false,
       activeTab: 'connections'
     };
+
+    const DRIVER_PRESETS = [
+      { label: 'Samsung / Android USB', pattern: 'Remote NDIS|Samsung.*USB|Android' },
+      { label: 'Apple iPhone USB', pattern: 'Apple Mobile Device Ethernet' },
+      { label: 'USB-to-Ethernet', pattern: 'ASIX|Realtek USB|USB.*Ethernet' },
+      { label: 'Fixed Adapter (no regex)', pattern: '' }
+    ];
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -519,7 +526,6 @@
       return `${b.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
     }
 
-    // Accessible Tabs with Arrow Key Navigation
     const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
     function activateTab(tab) {
       tabs.forEach(t => {
@@ -546,13 +552,184 @@
       return res.json();
     }
 
+    function adapterOptionsHtml(selectedName) {
+      const names = state.adapters.map(a => a.name);
+      const isKnown = names.includes(selectedName);
+      const opts = state.adapters.map(a =>
+        `<option value="${a.name}" ${a.name === selectedName ? 'selected' : ''}>${a.name} — ${a.description} (${a.status})</option>`
+      ).join('');
+      return `${opts}<option value="__custom__" ${!isKnown ? 'selected' : ''}>Custom (type manually)...</option>`;
+    }
+
+    function syncPrimaryDropdown() {
+      const sel = document.getElementById('primarySelect');
+      const inp = document.getElementById('primaryInterface');
+      const cur = inp.value || state.status?.settings?.primaryInterface || 'Wi-Fi';
+      sel.innerHTML = adapterOptionsHtml(cur);
+      inp.style.display = sel.value === '__custom__' ? 'block' : 'none';
+    }
+
+    document.getElementById('primarySelect').addEventListener('change', e => {
+      const inp = document.getElementById('primaryInterface');
+      if (e.target.value === '__custom__') {
+        inp.style.display = 'block';
+        inp.focus();
+      } else {
+        inp.style.display = 'none';
+        inp.value = e.target.value;
+      }
+    });
+
+    function renderDriverProfiles() {
+      const box = document.getElementById('driversList');
+      box.innerHTML = state.driversDraft.map((d, i) => `
+        <div class="panel" style="margin:0;background:var(--surface-2)">
+          <div class="toolbar" style="margin-bottom:10px">
+            <div class="row">
+              <label class="row" style="font-size:0.85rem;font-weight:600">
+                <input type="checkbox" ${d.enabled ? 'checked' : ''} onchange="updateDriver(${i},'enabled',this.checked)" />
+                Enabled
+              </label>
+              <span class="badge phone">${d.id}</span>
+            </div>
+            <button type="button" class="btn danger" onclick="removeDriver(${i})">Remove</button>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Profile Label</label>
+              <input type="text" value="${d.label || ''}" oninput="updateDriver(${i},'label',this.value)" placeholder="e.g. Phone USB" />
+            </div>
+            <div class="field">
+              <label>Outbound Tag ID</label>
+              <input type="text" class="mono" value="${d.id || ''}" oninput="updateDriver(${i},'id',this.value)" placeholder="e.g. phone-out" />
+            </div>
+            <div class="field">
+              <label>Target Adapter (choose or type manually)</label>
+              <select onchange="onDriverAdapterSelect(${i}, this)">
+                ${adapterOptionsHtml(d.interfaceName || '')}
+              </select>
+              <input type="text" id="drvCustom_${i}" value="${d.interfaceName || ''}" oninput="updateDriver(${i},'interfaceName',this.value)"
+                placeholder="Custom adapter name" style="display:${state.adapters.some(a => a.name === d.interfaceName) ? 'none' : 'block'}" />
+            </div>
+            <div class="field">
+              <label>IPv4 Metric</label>
+              <input type="number" min="1" max="9999" value="${d.metric || 100}" oninput="updateDriver(${i},'metric',Number(this.value))" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Auto-Detect Driver Description Regex (leave empty to use selected adapter directly)</label>
+            <input type="text" class="mono" id="drvPat_${i}" value="${d.driverPattern || ''}" oninput="updateDriver(${i},'driverPattern',this.value)" />
+            <div class="presets">
+              ${DRIVER_PRESETS.map(p => `<button type="button" class="preset-btn" onclick="setDriverPattern(${i}, '${p.pattern.replace(/'/g, "\\'")}')">${p.label}</button>`).join('')}
+            </div>
+          </div>
+          <div class="row" style="font-size:0.84rem;color:var(--muted)">
+            <label class="row"><input type="checkbox" ${d.autoDetect ? 'checked' : ''} onchange="updateDriver(${i},'autoDetect',this.checked)" /> Auto-Switch when connected</label>
+            <label class="row"><input type="checkbox" ${d.disableIpv6 ? 'checked' : ''} onchange="updateDriver(${i},'disableIpv6',this.checked)" /> Disable IPv6 on adapter</label>
+          </div>
+        </div>
+      `).join('') || '<div style="color:var(--muted)">No additional driver profiles configured. Click "+ Add Driver Profile" to add one.</div>';
+    }
+
+    window.updateDriver = (i, key, val) => { state.driversDraft[i][key] = val; };
+    window.setDriverPattern = (i, pat) => {
+      state.driversDraft[i].driverPattern = pat;
+      const el = document.getElementById(`drvPat_${i}`);
+      if (el) el.value = pat;
+    };
+    window.onDriverAdapterSelect = (i, sel) => {
+      const custom = document.getElementById(`drvCustom_${i}`);
+      if (sel.value === '__custom__') {
+        custom.style.display = 'block';
+        custom.focus();
+      } else {
+        custom.style.display = 'none';
+        custom.value = sel.value;
+        state.driversDraft[i].interfaceName = sel.value;
+      }
+    };
+    window.removeDriver = (i) => {
+      state.driversDraft.splice(i, 1);
+      renderDriverProfiles();
+    };
+
+    document.getElementById('addDriverBtn').addEventListener('click', () => {
+      const idx = state.driversDraft.length + 1;
+      state.driversDraft.push({
+        id: `driver-${idx}-out`,
+        label: `Driver ${idx}`,
+        interfaceName: 'Ethernet',
+        metric: 100 + idx * 10,
+        driverPattern: '',
+        disableIpv6: false,
+        autoDetect: true,
+        enabled: true
+      });
+      renderDriverProfiles();
+    });
+
+    document.getElementById('saveDriversBtn').addEventListener('click', async () => {
+      const primaryInterface = document.getElementById('primaryInterface').value.trim();
+      const primaryMetric = Number(document.getElementById('primaryMetric').value) || 10;
+      await api('/api/drivers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ primaryInterface, primaryMetric, drivers: state.driversDraft })
+      });
+      toast('Driver profiles saved & sing-box reloaded');
+      await loadStatus();
+      await loadAdapters();
+    });
+
+    function syncModeControls(settings) {
+      const drivers = (settings.drivers || []).filter(d => d.enabled);
+      const group = document.querySelector('.mode-group');
+      const manual = settings.manualRoute || 'auto';
+      const btns = [
+        { route: 'auto', label: 'Auto' },
+        ...drivers.map(d => ({ route: d.id, label: d.label || d.id })),
+        { route: 'wifi-out', label: 'Primary' }
+      ];
+      group.innerHTML = btns.map(b =>
+        `<button type="button" class="${manual === b.route ? 'active' : ''}" onclick="setRouteMode('${b.route}')">${b.label}</button>`
+      ).join('');
+
+      const addSel = document.getElementById('newAppMode');
+      const curAdd = addSel.value;
+      addSel.innerHTML = [
+        `<option value="auto">Auto-Switch (active auto-detect driver)</option>`,
+        ...drivers.map(d => `<option value="${d.id}">Always ${d.label || d.id} (${d.id})</option>`),
+        `<option value="wifi-out">Always Primary (${settings.primaryInterface})</option>`
+      ].join('');
+      if (curAdd) addSel.value = curAdd;
+
+      const outFilter = document.getElementById('connOutboundFilter');
+      const curOut = outFilter.value;
+      outFilter.innerHTML = [
+        `<option value="">All Outbounds</option>`,
+        ...drivers.map(d => `<option value="${d.id}">${d.id} only</option>`),
+        `<option value="wifi-out">wifi-out only</option>`
+      ].join('');
+      if (curOut) outFilter.value = curOut;
+    }
+
+    window.setRouteMode = async (route) => {
+      await api('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manualRoute: route })
+      });
+      toast(`Route mode set to ${route}`);
+      loadStatus();
+    };
+
     async function loadStatus() {
       try {
         const s = await api('/api/status');
         state.status = s;
         const badge = document.getElementById('routeBadge');
         badge.textContent = s.currentRoute;
-        badge.className = 'badge ' + (s.currentRoute === 'phone-out' ? 'phone' : 'wifi');
+        badge.className = 'badge ' + (s.currentRoute !== 'wifi-out' ? 'phone' : 'wifi');
 
         document.getElementById('sbPid').textContent = s.singBoxPid || 'stopped';
         document.getElementById('sbDot').className = 'dot ' + (s.singBoxPid ? 'up' : 'down');
@@ -563,18 +740,16 @@
         document.getElementById('secLabel').textContent = `${s.settings.secondaryInterface}: ${s.secondaryStatus}`;
         document.getElementById('secDot').className = 'dot ' + (s.secondaryStatus === 'Up' ? 'phone' : 'warn');
 
-        const manual = s.settings.manualRoute || 'auto';
-        document.querySelectorAll('.mode-group button').forEach(b => {
-          b.classList.toggle('active', b.dataset.route === manual);
-        });
+        syncModeControls(s.settings);
+        renderApps(s.settings.apps || [], s.settings);
 
-        renderApps(s.settings.apps || []);
-        if (document.activeElement.tagName !== 'INPUT') {
+        if (state.driversDraft.length === 0) {
+          state.driversDraft = structuredClone(s.settings.drivers || []);
+        }
+        if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
           document.getElementById('primaryInterface').value = s.settings.primaryInterface || 'Wi-Fi';
           document.getElementById('primaryMetric').value = s.settings.primaryMetric || 10;
-          document.getElementById('secondaryInterface').value = s.settings.secondaryInterface || 'PhoneUSB';
-          document.getElementById('secondaryMetric').value = s.settings.secondaryMetric || 100;
-          document.getElementById('driverPattern').value = s.settings.driverPattern || '';
+          syncPrimaryDropdown();
         }
       } catch {}
     }
@@ -587,15 +762,15 @@
         const filter = document.getElementById('connFilter').value.trim().toLowerCase();
         const outFilter = document.getElementById('connOutboundFilter').value;
 
-        let phoneCount = 0, wifiCount = 0;
+        let secCount = 0, wifiCount = 0;
         conns.forEach(c => {
           const ch = (c.chains || []).join(' ');
-          if (ch.includes('phone-out')) phoneCount++;
+          if (ch && !ch.startsWith('wifi-out')) secCount++;
           else wifiCount++;
         });
 
         document.getElementById('statTotal').textContent = conns.length;
-        document.getElementById('statPhone').textContent = phoneCount;
+        document.getElementById('statPhone').textContent = secCount;
         document.getElementById('statWifi').textContent = wifiCount;
         document.getElementById('statTraffic').textContent = `${fmtBytes(data.downloadTotal)} / ${fmtBytes(data.uploadTotal)}`;
 
@@ -603,7 +778,7 @@
           const path = (c.metadata?.processPath || c.metadata?.process || '').toLowerCase();
           const dst = `${c.metadata?.destinationIP}:${c.metadata?.destinationPort}`.toLowerCase();
           const ch = (c.chains || []).join(' -> ').toLowerCase();
-          if (outFilter && !ch.includes(outFilter)) return false;
+          if (outFilter && !ch.includes(outFilter.toLowerCase())) return false;
           if (filter && !path.includes(filter) && !dst.includes(filter) && !ch.includes(filter)) return false;
           return true;
         });
@@ -614,12 +789,12 @@
           const app = fullPath.split('\\').pop() || '(system)';
           const dst = `${c.metadata?.destinationIP || ''}:${c.metadata?.destinationPort || ''}`;
           const chains = (c.chains || []).join(' → ');
-          const isPhone = chains.includes('phone-out');
+          const isSec = chains && !chains.startsWith('wifi-out');
           return `<tr>
             <td title="${fullPath}"><strong>${app}</strong></td>
             <td class="mono">${(c.metadata?.network || '').toUpperCase()}</td>
             <td class="mono">${dst}</td>
-            <td><span class="badge ${isPhone ? 'phone' : 'wifi'}">${chains || 'direct'}</span></td>
+            <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${chains || 'direct'}</span></td>
             <td class="mono">${c.rule || ''}</td>
             <td class="mono">${fmtBytes(c.download)} / ${fmtBytes(c.upload)}</td>
             <td><button class="btn danger" onclick="killConn('${c.id}')">Kill</button></td>
@@ -634,7 +809,8 @@
       loadConnections();
     }
 
-    function renderApps(apps) {
+    function renderApps(apps, settings) {
+      const drivers = (settings?.drivers || []).filter(d => d.enabled);
       const tbody = document.getElementById('appsBody');
       tbody.innerHTML = apps.map((app, i) => `
         <tr>
@@ -642,9 +818,9 @@
           <td class="mono">${app.name}</td>
           <td>
             <select onchange="changeAppMode(${i}, this.value)">
-              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (Phone when plugged in)</option>
-              <option value="phone-out" ${app.mode === 'phone-out' ? 'selected' : ''}>Always Secondary (Phone)</option>
-              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary (Wi-Fi/LAN)</option>
+              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (active auto-detect driver)</option>
+              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always ${d.label || d.id} (${d.id})</option>`).join('')}
+              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary (${settings?.primaryInterface || 'Wi-Fi'})</option>
             </select>
           </td>
           <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
@@ -704,6 +880,9 @@
     async function loadAdapters() {
       try {
         const list = await api('/api/adapters');
+        state.adapters = list;
+        syncPrimaryDropdown();
+        renderDriverProfiles();
         document.getElementById('adaptersBody').innerHTML = list.map(a => `
           <tr>
             <td><strong>${a.name}</strong></td>
@@ -728,43 +907,6 @@
       } catch {}
     }
 
-    document.querySelectorAll('.mode-group button').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        await api('/api/route', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ manualRoute: btn.dataset.route })
-        });
-        toast(`Route mode set to ${btn.dataset.route}`);
-        loadStatus();
-      });
-    });
-
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.getElementById('driverPattern').value = btn.dataset.pattern;
-      });
-    });
-
-    document.getElementById('driversForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const payload = {
-        primaryInterface: document.getElementById('primaryInterface').value.trim(),
-        primaryMetric: Number(document.getElementById('primaryMetric').value),
-        secondaryInterface: document.getElementById('secondaryInterface').value.trim(),
-        secondaryMetric: Number(document.getElementById('secondaryMetric').value),
-        driverPattern: document.getElementById('driverPattern').value.trim()
-      };
-      await api('/api/drivers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      toast('Driver settings saved & sing-box reloaded');
-      loadStatus();
-      loadAdapters();
-    });
-
     document.getElementById('togglePauseBtn').addEventListener('click', e => {
       state.paused = !state.paused;
       e.target.textContent = state.paused ? 'Resume Refresh' : 'Pause Refresh';
@@ -775,7 +917,7 @@
     document.getElementById('connFilter').addEventListener('input', loadConnections);
     document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
 
-    loadStatus();
+    loadAdapters().then(() => loadStatus());
     loadConnections();
     setInterval(() => {
       loadStatus();

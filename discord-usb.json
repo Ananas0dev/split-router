@@ -1,7 +1,7 @@
-﻿{
+{
     "log":  {
                 "level":  "warn",
-                "output":  "C:/Tools/discord-router/logs/sing-box.log"
+                "output":  "C:/Tools/Discord-router/logs/sing-box.log"
             },
     "experimental":  {
                          "clash_api":  {

@@ -31,45 +31,59 @@ function Ensure-UiServer {
     }
 }
 
-function Get-PhoneAdapter {
-    param($Settings)
-    $primaryName   = [string]$Settings.primaryInterface
-    $secondaryName = [string]$Settings.secondaryInterface
-    $pattern       = [string]$Settings.driverPattern
-    $secMetric     = if ($Settings.secondaryMetric) { [int]$Settings.secondaryMetric } else { 100 }
+function Test-DriverAdapter {
+    param($Driver)
+    $targetName = [string]$Driver.interfaceName
+    $pattern    = [string]$Driver.driverPattern
+    $metric     = if ($Driver.metric) { [int]$Driver.metric } else { 100 }
 
-    $nic = Get-NetAdapter | Where-Object {
-        $_.Status -eq "Up" -and
-        $_.InterfaceDescription -match $pattern
-    } | Select-Object -First 1
+    $nic = $null
+    if (-not [string]::IsNullOrWhiteSpace($pattern)) {
+        $nic = Get-NetAdapter | Where-Object {
+            $_.Status -eq "Up" -and
+            $_.InterfaceDescription -match $pattern
+        } | Select-Object -First 1
 
-    if ($nic -and $nic.Name -ne $secondaryName) {
-        $conflict = Get-NetAdapter -Name $secondaryName -ErrorAction SilentlyContinue
-        if ($conflict -and $conflict.ifIndex -ne $nic.ifIndex -and $conflict.InterfaceDescription -notmatch $pattern) {
-            $fallbackName = if (Get-NetAdapter -Name "Ethernet" -ErrorAction SilentlyContinue) { "Ethernet-Onboard" } else { "Ethernet" }
-            Write-RouterLog "Renaming conflicting adapter '$($conflict.Name)' ($($conflict.InterfaceDescription)) to '$fallbackName'" "WARN" $BaseDir
-            Rename-NetAdapter -Name $conflict.Name -NewName $fallbackName
+        if ($nic -and $nic.Name -ne $targetName) {
+            $conflict = Get-NetAdapter -Name $targetName -ErrorAction SilentlyContinue
+            if ($conflict -and $conflict.ifIndex -ne $nic.ifIndex -and $conflict.InterfaceDescription -notmatch $pattern) {
+                $fallbackName = if (Get-NetAdapter -Name "Ethernet" -ErrorAction SilentlyContinue) { "Ethernet-Onboard" } else { "Ethernet" }
+                Write-RouterLog "Renaming conflicting adapter '$($conflict.Name)' ($($conflict.InterfaceDescription)) to '$fallbackName'" "WARN" $BaseDir
+                Rename-NetAdapter -Name $conflict.Name -NewName $fallbackName
+            }
+            Write-RouterLog "Renaming detected adapter '$($nic.Name)' ($($nic.InterfaceDescription)) to '$targetName'" "INFO" $BaseDir
+            Rename-NetAdapter -Name $nic.Name -NewName $targetName
+            $nic = Get-NetAdapter -Name $targetName -ErrorAction SilentlyContinue
         }
-
-        Write-RouterLog "Renaming detected secondary adapter '$($nic.Name)' ($($nic.InterfaceDescription)) to '$secondaryName'" "INFO" $BaseDir
-        Rename-NetAdapter -Name $nic.Name -NewName $secondaryName
-        $nic = Get-NetAdapter -Name $secondaryName -ErrorAction SilentlyContinue
+    } else {
+        $nic = Get-NetAdapter -Name $targetName -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Up" } | Select-Object -First 1
     }
-    if (-not $nic) { return $null }
+
+    if (-not $nic) { return $false }
 
     $ipIf = Get-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4
-    if ($ipIf -and $ipIf.InterfaceMetric -ne $secMetric) {
-        Set-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -InterfaceMetric $secMetric
+    if ($ipIf -and $ipIf.InterfaceMetric -ne $metric) {
+        Set-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -InterfaceMetric $metric
     }
-    $v6 = Get-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6
-    if ($v6 -and $v6.Enabled) {
-        Disable-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6
+    if ($Driver.disableIpv6) {
+        $v6 = Get-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6
+        if ($v6 -and $v6.Enabled) {
+            Disable-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6
+        }
     }
 
-    if (Get-NetRoute -InterfaceIndex $nic.ifIndex -DestinationPrefix "0.0.0.0/0") {
-        return $nic
+    return [bool](Get-NetRoute -InterfaceIndex $nic.ifIndex -DestinationPrefix "0.0.0.0/0")
+}
+
+function Get-ActiveDriverOutbound {
+    param($Settings)
+    foreach ($drv in $Settings.drivers) {
+        if (-not $drv.enabled -or -not $drv.autoDetect) { continue }
+        if (Test-DriverAdapter -Driver $drv) {
+            return [string]$drv.id
+        }
     }
-    return $null
+    return "wifi-out"
 }
 
 function Set-AutoRoute {
@@ -122,11 +136,12 @@ while ($true) {
         Set-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -InterfaceMetric $priMetric
     }
 
+    $validTags = @("wifi-out") + @($settings.drivers | Where-Object { $_.enabled } | ForEach-Object { [string]$_.id })
     $manual = [string]$settings.manualRoute
-    if ($manual -eq "phone-out" -or $manual -eq "wifi-out") {
+    if ($manual -and $manual -ne "auto" -and ($validTags -contains $manual)) {
         $desired = $manual
     } else {
-        $desired = if (Get-PhoneAdapter -Settings $settings) { "phone-out" } else { "wifi-out" }
+        $desired = Get-ActiveDriverOutbound -Settings $settings
     }
 
     if ($desired -ne $currentState) {

@@ -167,14 +167,20 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/drivers") {
                 $body = Read-JsonBody $req
-                if ($body.primaryInterface)   { $settings.primaryInterface   = [string]$body.primaryInterface }
-                if ($body.secondaryInterface) { $settings.secondaryInterface = [string]$body.secondaryInterface }
-                if ($body.driverPattern)      { $settings.driverPattern      = [string]$body.driverPattern }
-                if ($body.primaryMetric)      { $settings.primaryMetric      = [int]$body.primaryMetric }
-                if ($body.secondaryMetric)    { $settings.secondaryMetric    = [int]$body.secondaryMetric }
+                if ($body.primaryInterface) { $settings.primaryInterface = [string]$body.primaryInterface }
+                if ($body.primaryMetric)    { $settings.primaryMetric    = [int]$body.primaryMetric }
+                if ($null -ne $body.drivers) {
+                    $settings.drivers = @($body.drivers)
+                    $first = $settings.drivers | Where-Object { $_.enabled } | Select-Object -First 1
+                    if ($first) {
+                        $settings.secondaryInterface = [string]$first.interfaceName
+                        $settings.secondaryMetric    = [int]$first.metric
+                        $settings.driverPattern      = [string]$first.driverPattern
+                    }
+                }
                 Save-RouterSettings -Settings $settings -BaseDir $BaseDir
                 Restart-SingBox -Settings $settings
-                Write-RouterLog "Updated driver/adapter settings: primary=$($settings.primaryInterface), secondary=$($settings.secondaryInterface)" "INFO" $BaseDir
+                Write-RouterLog "Updated primary ($($settings.primaryInterface)) & $($settings.drivers.Count) driver profile(s)" "INFO" $BaseDir
                 Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
                 continue
             }
@@ -182,10 +188,11 @@ try {
             if ($method -eq "POST" -and $path -eq "/api/route") {
                 $body = Read-JsonBody $req
                 $mode = [string]$body.manualRoute
-                if ($mode -in @("auto", "phone-out", "wifi-out")) {
+                $validTags = @("auto", "wifi-out") + @($settings.drivers | Where-Object { $_.enabled } | ForEach-Object { [string]$_.id })
+                if ($validTags -contains $mode) {
                     $settings.manualRoute = $mode
                     Save-RouterSettings -Settings $settings -BaseDir $BaseDir
-                    if ($mode -in @("phone-out", "wifi-out")) {
+                    if ($mode -ne "auto") {
                         try {
                             Invoke-RestMethod -Method Put -Uri "$apiBase/proxies/discord-route" -ContentType "application/json" -Body "{`"name`":`"$mode`"}" -TimeoutSec 2 | Out-Null
                         } catch {}
