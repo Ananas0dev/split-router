@@ -322,7 +322,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>
+        <h1 title="AppRoute — per-app split router for Windows">
           <svg viewBox="0 0 128 128" width="28" height="28" aria-hidden="true">
             <rect x="4" y="4" width="120" height="120" rx="28" fill="#0f172a" stroke="#263248" stroke-width="4"/>
             <path d="M64 52 C56 38 42 30 28 24 M28 24 L42 23 M28 24 L35 36" fill="none" stroke="#22c55e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -330,28 +330,28 @@
             <path d="M64 50 L64 18 M64 18 L55 29 M64 18 L73 29" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
             <rect x="40" y="52" width="48" height="56" rx="22" fill="#f59e0b"/>
           </svg>
-          AppRoute <span class="badge phone" id="routeBadge">...</span>
+          AppRoute <span class="badge phone" id="routeBadge" title="Currently active outbound for Auto-Switch apps">...</span>
         </h1>
       </div>
       <div class="status-strip">
-        <span class="pill"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
-        <span class="pill"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
-        <span class="pill"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
-        <div class="mode-group" role="group" aria-label="Route Override">
-          <button type="button" data-route="auto" id="btnAuto">Auto</button>
-          <button type="button" data-route="phone-out" id="btnPhone">Phone</button>
-          <button type="button" data-route="wifi-out" id="btnWifi">Primary</button>
+        <span class="pill" title="sing-box core routing engine process ID"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
+        <span class="pill" title="Primary fallback network adapter status"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
+        <span class="pill" title="Secondary / phone USB adapter status"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
+        <div class="mode-group" role="group" aria-label="Route Override" title="Override where Auto-Switch apps route right now">
+          <button type="button" data-route="auto" id="btnAuto" title="Automatically switch when secondary adapter connects and passes internet probe">Auto</button>
+          <button type="button" data-route="phone-out" id="btnPhone" title="Force Auto-Switch apps onto the secondary/phone adapter">Phone</button>
+          <button type="button" data-route="wifi-out" id="btnWifi" title="Force all apps onto the primary Wi-Fi/LAN adapter">Primary</button>
         </div>
-        <button type="button" class="btn secondary" id="autoPlugBtn" title="Toggle automatic phone plug detection">Auto-Plug: ON</button>
-        <button type="button" class="btn secondary" id="themeToggleBtn" aria-label="Toggle dark or light mode">Light</button>
+        <button type="button" class="btn secondary" id="autoPlugBtn" title="Turn automatic phone plug detection ON or OFF (manual switching only when OFF)">Auto-Plug: ON</button>
+        <button type="button" class="btn secondary" id="themeToggleBtn" aria-label="Toggle dark or light mode" title="Switch between Dark and Light dashboard theme">Light</button>
       </div>
     </header>
 
     <div role="tablist" aria-label="SplitRouter Sections">
-      <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections">Connections</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1">Applications</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1">Drivers &amp; Adapters</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1">Logs</button>
+      <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections" title="View live sockets and which adapter each app is using">Connections</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1" title="Choose which apps route via phone, primary, or auto-switch">Applications</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1" title="Configure network adapters, driver regexes, and IPv4 metrics">Drivers &amp; Adapters</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1" title="Inspect watcher and sing-box core logs">Logs</button>
     </div>
 
     <!-- Connections Tab -->
@@ -365,15 +365,15 @@
       <div class="panel">
         <div class="toolbar">
           <div class="row">
-            <input type="search" id="connFilter" placeholder="Filter by app, IP, or outbound..." style="min-width:260px" />
-            <select id="connOutboundFilter">
+            <input type="search" id="connFilter" placeholder="Filter by app, IP, or outbound..." title="Filter active connections by app name, IP, port, or outbound" style="min-width:260px" />
+            <select id="connOutboundFilter" title="Show only connections using a specific outbound">
               <option value="">All Outbounds</option>
               <option value="phone-out">phone-out only</option>
               <option value="wifi-out">wifi-out only</option>
             </select>
           </div>
           <div class="row">
-            <button class="btn secondary" id="togglePauseBtn">Pause Refresh</button>
+            <button class="btn secondary" id="togglePauseBtn" title="Pause or resume live 2.5s table updates">Pause Refresh</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -403,17 +403,17 @@
             <strong>Add Application Rule</strong>
             <div style="font-size:0.82rem;color:var(--muted)">Choose an app executable (e.g. <code>Discord.exe</code>, <code>obs64.exe</code>) and its routing behavior.</div>
           </div>
-          <button class="btn secondary" id="refreshProcsBtn">Refresh Running Apps</button>
+          <button class="btn secondary" id="refreshProcsBtn" title="Reload the list of currently running .exe processes for autocomplete">Refresh Running Apps</button>
         </div>
         <form id="addAppForm" class="row">
-          <input type="text" id="newAppName" list="procList" placeholder="Process name (e.g. obs64.exe)" required style="min-width:250px" />
+          <input type="text" id="newAppName" list="procList" placeholder="Process name (e.g. obs64.exe)" title="Type an executable name or pick a running app from the dropdown" required style="min-width:250px" />
           <datalist id="procList"></datalist>
-          <select id="newAppMode">
+          <select id="newAppMode" title="Choose which adapter or auto-switch rule this app uses">
             <option value="auto">Auto-Switch (Phone when plugged in)</option>
             <option value="phone-out">Always Secondary (Phone)</option>
             <option value="wifi-out">Always Primary (Wi-Fi/LAN)</option>
           </select>
-          <button type="submit" class="btn">Add Application</button>
+          <button type="submit" class="btn" title="Save this app rule and reload sing-box">Add Application</button>
         </form>
       </div>
 
@@ -442,19 +442,19 @@
             <strong>Default / Primary Interface</strong>
             <div style="font-size:0.82rem;color:var(--muted)">Fallback route for all apps unless matched by a driver rule below.</div>
           </div>
-          <button class="btn secondary" id="refreshAdaptersBtn">Refresh Adapters</button>
+          <button class="btn secondary" id="refreshAdaptersBtn" title="Re-scan Windows network adapters and IPv4 metrics">Refresh Adapters</button>
         </div>
         <div class="grid-2">
           <div class="field">
             <label for="primarySelect">Primary Adapter (choose or type manually)</label>
             <div class="row">
-              <select id="primarySelect" style="flex:1;min-width:220px"></select>
-              <input type="text" id="primaryInterface" placeholder="Custom adapter name" style="flex:1;min-width:160px;display:none" />
+              <select id="primarySelect" title="Pick your default Windows network adapter for normal traffic" style="flex:1;min-width:220px"></select>
+              <input type="text" id="primaryInterface" placeholder="Custom adapter name" title="Enter exact Windows adapter name manually" style="flex:1;min-width:160px;display:none" />
             </div>
           </div>
           <div class="field">
             <label for="primaryMetric">Primary IPv4 Metric (lower = higher priority)</label>
-            <input type="number" id="primaryMetric" min="1" max="9999" required />
+            <input type="number" id="primaryMetric" min="1" max="9999" title="Lower metric means Windows prefers this adapter as the default route (10 recommended)" required />
           </div>
         </div>
       </div>
@@ -466,8 +466,8 @@
             <div style="font-size:0.82rem;color:var(--muted)">Add as many secondary drivers as you want (Phone USB, iPhone, USB-to-LAN, etc.).</div>
           </div>
           <div class="row">
-            <button type="button" class="btn secondary" id="addDriverBtn">+ Add Driver Profile</button>
-            <button type="button" class="btn" id="saveDriversBtn">Save &amp; Reload sing-box</button>
+            <button type="button" class="btn secondary" id="addDriverBtn" title="Create a new secondary adapter/driver profile">+ Add Driver Profile</button>
+            <button type="button" class="btn" id="saveDriversBtn" title="Save all driver profiles to settings.json and reload sing-box">Save &amp; Reload sing-box</button>
           </div>
         </div>
         <div id="driversList" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -825,7 +825,7 @@
             <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${chains || 'direct'}</span></td>
             <td class="mono">${c.rule || ''}</td>
             <td class="mono">${fmtBytes(c.download)} / ${fmtBytes(c.upload)}</td>
-            <td><button class="btn danger" onclick="killConn('${c.id}')">Kill</button></td>
+            <td><button class="btn danger" title="Close this socket immediately (app will reconnect on the current route)" onclick="killConn('${c.id}')">Kill</button></td>
           </tr>`;
         }).join('') || '<tr><td colspan="7" style="color:var(--muted);text-align:center">No matching active connections</td></tr>';
       } catch {}
