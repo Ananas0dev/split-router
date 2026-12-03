@@ -344,7 +344,7 @@
         </div>
         <span class="pill" title="Primary fallback network adapter status"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
         <span class="pill" title="Secondary / phone USB adapter status"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
-        <div class="mode-group" role="group" aria-label="Route Override" title="Override where Auto-Switch apps route right now">
+        <div class="mode-group" id="routeModeGroup" role="group" aria-label="Route Override" title="Override where Auto-Switch apps route right now">
           <button type="button" data-route="auto" id="btnAuto" title="Automatically switch when secondary adapter connects and passes internet probe">Auto</button>
           <button type="button" data-route="phone-out" id="btnPhone" title="Force Auto-Switch apps onto the secondary/phone adapter">Phone</button>
           <button type="button" data-route="wifi-out" id="btnWifi" title="Force all apps onto the primary Wi-Fi/LAN adapter">Primary</button>
@@ -778,7 +778,7 @@
 
     function syncModeControls(settings) {
       const drivers = (settings.drivers || []).filter(d => d.enabled);
-      const group = document.querySelector('.mode-group');
+      const group = document.getElementById('routeModeGroup');
       const manual = settings.manualRoute || 'auto';
       const btns = [
         { route: 'auto', label: 'Auto' },
