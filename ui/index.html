@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitRouter — Per-App Network Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1a2333;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8ea0bc;
+      --accent: #5865f2;
+      --accent-hover: #4752c4;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --cyan: #06b6d4;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.up { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.phone { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+    .dot.warn { background: var(--amber); }
+    .dot.down { background: var(--red); }
+
+    .mode-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .mode-group button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-group button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    [role="tablist"] {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+      padding-bottom: 2px;
+    }
+    [role="tab"] {
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    [role="tab"][aria-selected="true"] {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+    [role="tabpanel"][hidden] { display: none; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .card .label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .card .value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    input, select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+    input:focus, select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    button.btn {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn:hover { background: var(--accent-hover); }
+    button.btn.secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.btn.danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      padding: 4px 10px;
+      font-size: 0.78rem;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .mono { font-family: var(--mono); font-size: 0.82rem; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .badge.phone { background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35); }
+    .badge.wifi { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .field label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .preset-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .preset-btn:hover { color: var(--text); border-color: var(--accent); }
+
+    pre.logbox {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre-wrap;
+      margin: 0;
+      color: #cbd5e1;
+    }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>SplitRouter <span class="badge phone" id="routeBadge">loading...</span></h1>
+        <p>Per-application split routing for Windows (Primary Wi-Fi/LAN + Auto Phone USB Tethering)</p>
+      </div>
+      <div class="status-strip">
+        <span class="pill"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
+        <span class="pill"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
+        <span class="pill"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
+        <div class="mode-group" role="group" aria-label="Route Override">
+          <button type="button" data-route="auto" id="btnAuto">Auto</button>
+          <button type="button" data-route="phone-out" id="btnPhone">Phone</button>
+          <button type="button" data-route="wifi-out" id="btnWifi">Primary</button>
+        </div>
+      </div>
+    </header>
+
+    <div role="tablist" aria-label="SplitRouter Sections">
+      <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections">Connections</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1">Applications</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1">Drivers &amp; Adapters</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1">Logs</button>
+    </div>
+
+    <!-- Connections Tab -->
+    <section role="tabpanel" id="panel-connections" aria-labelledby="tab-connections">
+      <div class="cards">
+        <div class="card"><div class="label">Active Connections</div><div class="value" id="statTotal">0</div></div>
+        <div class="card"><div class="label">Phone / Secondary</div><div class="value" id="statPhone">0</div></div>
+        <div class="card"><div class="label">Primary (Wi-Fi/LAN)</div><div class="value" id="statWifi">0</div></div>
+        <div class="card"><div class="label">Total Traffic (↓ / ↑)</div><div class="value mono" id="statTraffic">0 B / 0 B</div></div>
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <div class="row">
+            <input type="search" id="connFilter" placeholder="Filter by app, IP, or outbound..." style="min-width:260px" />
+            <select id="connOutboundFilter">
+              <option value="">All Outbounds</option>
+              <option value="phone-out">phone-out only</option>
+              <option value="wifi-out">wifi-out only</option>
+            </select>
+          </div>
+          <div class="row">
+            <button class="btn secondary" id="togglePauseBtn">Pause Refresh</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Application</th>
+                <th>Proto</th>
+                <th>Destination</th>
+                <th>Outbound</th>
+                <th>Rule</th>
+                <th>↓ / ↑</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="connBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Applications Tab -->
+    <section role="tabpanel" id="panel-apps" aria-labelledby="tab-apps" hidden>
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <strong>Add Application Rule</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Choose an app executable (e.g. <code>Discord.exe</code>, <code>obs64.exe</code>) and its routing behavior.</div>
+          </div>
+          <button class="btn secondary" id="refreshProcsBtn">Refresh Running Apps</button>
+        </div>
+        <form id="addAppForm" class="row">
+          <input type="text" id="newAppName" list="procList" placeholder="Process name (e.g. obs64.exe)" required style="min-width:250px" />
+          <datalist id="procList"></datalist>
+          <select id="newAppMode">
+            <option value="auto">Auto-Switch (Phone when plugged in)</option>
+            <option value="phone-out">Always Secondary (Phone)</option>
+            <option value="wifi-out">Always Primary (Wi-Fi/LAN)</option>
+          </select>
+          <button type="submit" class="btn">Add Application</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Enabled</th>
+                <th>Process Name</th>
+                <th>Routing Mode</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="appsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Drivers & Adapters Tab -->
+    <section role="tabpanel" id="panel-drivers" aria-labelledby="tab-drivers" hidden>
+      <div class="panel">
+        <form id="driversForm">
+          <div class="grid-2">
+            <div>
+              <div class="field">
+                <label for="primaryInterface">Primary Interface Name</label>
+                <input type="text" id="primaryInterface" required />
+              </div>
+              <div class="field">
+                <label for="primaryMetric">Primary IPv4 Metric (lower = higher priority)</label>
+                <input type="number" id="primaryMetric" min="1" max="9999" required />
+              </div>
+            </div>
+            <div>
+              <div class="field">
+                <label for="secondaryInterface">Secondary / Phone Interface Name</label>
+                <input type="text" id="secondaryInterface" required />
+              </div>
+              <div class="field">
+                <label for="secondaryMetric">Secondary IPv4 Metric</label>
+                <input type="number" id="secondaryMetric" min="1" max="9999" required />
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="driverPattern">Auto-Detect Driver Description Regex</label>
+            <input type="text" id="driverPattern" class="mono" required />
+            <div class="presets">
+              <button type="button" class="preset-btn" data-pattern="Remote NDIS|Samsung.*USB|Android">Samsung / Android USB RNDIS</button>
+              <button type="button" class="preset-btn" data-pattern="Apple Mobile Device Ethernet">Apple iPhone USB</button>
+              <button type="button" class="preset-btn" data-pattern="Remote NDIS|Samsung.*USB|Android|Apple Mobile Device Ethernet">Android + iPhone USB</button>
+              <button type="button" class="preset-btn" data-pattern="ASIX|Realtek USB|USB.*Ethernet">USB-to-Ethernet Dongle</button>
+            </div>
+          </div>
+          <button type="submit" class="btn">Save Driver Settings &amp; Reload sing-box</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <strong>Detected Windows Network Adapters</strong>
+          <button class="btn secondary" id="refreshAdaptersBtn">Refresh Adapters</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Driver / Interface Description</th>
+                <th>Status</th>
+                <th>ifIndex</th>
+                <th>IPv4 Metric</th>
+              </tr>
+            </thead>
+            <tbody id="adaptersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logs Tab -->
+    <section role="tabpanel" id="panel-logs" aria-labelledby="tab-logs" hidden>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="toolbar">
+            <strong>Router Watcher Log (<code>router.log</code>)</strong>
+            <button class="btn secondary" id="refreshLogsBtn">Refresh</button>
+          </div>
+          <pre class="logbox" id="routerLogBox">Loading...</pre>
+        </div>
+        <div class="panel">
+          <div class="toolbar">
+            <strong>sing-box Core Log (<code>sing-box.log</code>)</strong>
+          </div>
+          <pre class="logbox" id="sbLogBox">Loading...</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      status: null,
+      paused: false,
+      activeTab: 'connections'
+    };
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    function fmtBytes(b) {
+      if (!b) return '0 B';
+      const u = ['B', 'KB', 'MB', 'GB'];
+      let i = 0;
+      while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+      return `${b.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
+    }
+
+    // Accessible Tabs with Arrow Key Navigation
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    function activateTab(tab) {
+      tabs.forEach(t => {
+        const selected = t === tab;
+        t.setAttribute('aria-selected', selected);
+        t.tabIndex = selected ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !selected;
+      });
+      state.activeTab = tab.id.replace('tab-', '');
+      if (state.activeTab === 'drivers') loadAdapters();
+      if (state.activeTab === 'logs') loadLogs();
+      if (state.activeTab === 'apps') loadProcesses();
+    }
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', e => {
+        if (e.key === 'ArrowRight') activateTab(tabs[(idx + 1) % tabs.length]);
+        if (e.key === 'ArrowLeft') activateTab(tabs[(idx - 1 + tabs.length) % tabs.length]);
+      });
+    });
+
+    async function api(url, opts) {
+      const res = await fetch(url, opts);
+      return res.json();
+    }
+
+    async function loadStatus() {
+      try {
+        const s = await api('/api/status');
+        state.status = s;
+        const badge = document.getElementById('routeBadge');
+        badge.textContent = s.currentRoute;
+        badge.className = 'badge ' + (s.currentRoute === 'phone-out' ? 'phone' : 'wifi');
+
+        document.getElementById('sbPid').textContent = s.singBoxPid || 'stopped';
+        document.getElementById('sbDot').className = 'dot ' + (s.singBoxPid ? 'up' : 'down');
+
+        document.getElementById('priLabel').textContent = `${s.settings.primaryInterface}: ${s.primaryStatus}`;
+        document.getElementById('priDot').className = 'dot ' + (s.primaryStatus === 'Up' ? 'up' : 'down');
+
+        document.getElementById('secLabel').textContent = `${s.settings.secondaryInterface}: ${s.secondaryStatus}`;
+        document.getElementById('secDot').className = 'dot ' + (s.secondaryStatus === 'Up' ? 'phone' : 'warn');
+
+        const manual = s.settings.manualRoute || 'auto';
+        document.querySelectorAll('.mode-group button').forEach(b => {
+          b.classList.toggle('active', b.dataset.route === manual);
+        });
+
+        renderApps(s.settings.apps || []);
+        if (document.activeElement.tagName !== 'INPUT') {
+          document.getElementById('primaryInterface').value = s.settings.primaryInterface || 'Wi-Fi';
+          document.getElementById('primaryMetric').value = s.settings.primaryMetric || 10;
+          document.getElementById('secondaryInterface').value = s.settings.secondaryInterface || 'PhoneUSB';
+          document.getElementById('secondaryMetric').value = s.settings.secondaryMetric || 100;
+          document.getElementById('driverPattern').value = s.settings.driverPattern || '';
+        }
+      } catch {}
+    }
+
+    async function loadConnections() {
+      if (state.paused) return;
+      try {
+        const data = await api('/api/connections');
+        const conns = data.connections || [];
+        const filter = document.getElementById('connFilter').value.trim().toLowerCase();
+        const outFilter = document.getElementById('connOutboundFilter').value;
+
+        let phoneCount = 0, wifiCount = 0;
+        conns.forEach(c => {
+          const ch = (c.chains || []).join(' ');
+          if (ch.includes('phone-out')) phoneCount++;
+          else wifiCount++;
+        });
+
+        document.getElementById('statTotal').textContent = conns.length;
+        document.getElementById('statPhone').textContent = phoneCount;
+        document.getElementById('statWifi').textContent = wifiCount;
+        document.getElementById('statTraffic').textContent = `${fmtBytes(data.downloadTotal)} / ${fmtBytes(data.uploadTotal)}`;
+
+        const rows = conns.filter(c => {
+          const path = (c.metadata?.processPath || c.metadata?.process || '').toLowerCase();
+          const dst = `${c.metadata?.destinationIP}:${c.metadata?.destinationPort}`.toLowerCase();
+          const ch = (c.chains || []).join(' -> ').toLowerCase();
+          if (outFilter && !ch.includes(outFilter)) return false;
+          if (filter && !path.includes(filter) && !dst.includes(filter) && !ch.includes(filter)) return false;
+          return true;
+        });
+
+        const tbody = document.getElementById('connBody');
+        tbody.innerHTML = rows.map(c => {
+          const fullPath = c.metadata?.processPath || c.metadata?.process || '(system)';
+          const app = fullPath.split('\\').pop() || '(system)';
+          const dst = `${c.metadata?.destinationIP || ''}:${c.metadata?.destinationPort || ''}`;
+          const chains = (c.chains || []).join(' → ');
+          const isPhone = chains.includes('phone-out');
+          return `<tr>
+            <td title="${fullPath}"><strong>${app}</strong></td>
+            <td class="mono">${(c.metadata?.network || '').toUpperCase()}</td>
+            <td class="mono">${dst}</td>
+            <td><span class="badge ${isPhone ? 'phone' : 'wifi'}">${chains || 'direct'}</span></td>
+            <td class="mono">${c.rule || ''}</td>
+            <td class="mono">${fmtBytes(c.download)} / ${fmtBytes(c.upload)}</td>
+            <td><button class="btn danger" onclick="killConn('${c.id}')">Kill</button></td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="7" style="color:var(--muted);text-align:center">No matching active connections</td></tr>';
+      } catch {}
+    }
+
+    async function killConn(id) {
+      await api(`/api/connections/${id}`, { method: 'DELETE' });
+      toast('Connection closed');
+      loadConnections();
+    }
+
+    function renderApps(apps) {
+      const tbody = document.getElementById('appsBody');
+      tbody.innerHTML = apps.map((app, i) => `
+        <tr>
+          <td><input type="checkbox" ${app.enabled ? 'checked' : ''} onchange="toggleApp(${i}, this.checked)" /></td>
+          <td class="mono">${app.name}</td>
+          <td>
+            <select onchange="changeAppMode(${i}, this.value)">
+              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (Phone when plugged in)</option>
+              <option value="phone-out" ${app.mode === 'phone-out' ? 'selected' : ''}>Always Secondary (Phone)</option>
+              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary (Wi-Fi/LAN)</option>
+            </select>
+          </td>
+          <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function saveApps(apps) {
+      await api('/api/apps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apps })
+      });
+      toast('Applications updated & sing-box reloaded');
+      loadStatus();
+    }
+
+    window.toggleApp = (i, enabled) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps[i].enabled = enabled;
+      saveApps(apps);
+    };
+    window.changeAppMode = (i, mode) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps[i].mode = mode;
+      saveApps(apps);
+    };
+    window.removeApp = (i) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps.splice(i, 1);
+      saveApps(apps);
+    };
+
+    document.getElementById('addAppForm').addEventListener('submit', e => {
+      e.preventDefault();
+      let name = document.getElementById('newAppName').value.trim();
+      if (!name) return;
+      if (!name.toLowerCase().endsWith('.exe')) name += '.exe';
+      const mode = document.getElementById('newAppMode').value;
+      const apps = structuredClone(state.status?.settings?.apps || []);
+      if (apps.some(a => a.name.toLowerCase() === name.toLowerCase())) {
+        toast(`${name} is already in the list`);
+        return;
+      }
+      apps.push({ name, mode, enabled: true });
+      document.getElementById('newAppName').value = '';
+      saveApps(apps);
+    });
+
+    async function loadProcesses() {
+      try {
+        const procs = await api('/api/processes');
+        document.getElementById('procList').innerHTML = procs.map(p => `<option value="${p}">`).join('');
+      } catch {}
+    }
+
+    async function loadAdapters() {
+      try {
+        const list = await api('/api/adapters');
+        document.getElementById('adaptersBody').innerHTML = list.map(a => `
+          <tr>
+            <td><strong>${a.name}</strong></td>
+            <td>${a.description}</td>
+            <td><span class="badge ${a.status === 'Up' ? 'wifi' : 'warn'}">${a.status}</span></td>
+            <td class="mono">${a.ifIndex}</td>
+            <td class="mono">${a.metric ?? '—'}</td>
+          </tr>
+        `).join('');
+      } catch {}
+    }
+
+    async function loadLogs() {
+      try {
+        const data = await api('/api/logs');
+        const rBox = document.getElementById('routerLogBox');
+        const sBox = document.getElementById('sbLogBox');
+        rBox.textContent = (data.router || []).join('\n') || '(no router logs yet)';
+        sBox.textContent = (data.singBox || []).join('\n') || '(no sing-box logs yet)';
+        rBox.scrollTop = rBox.scrollHeight;
+        sBox.scrollTop = sBox.scrollHeight;
+      } catch {}
+    }
+
+    document.querySelectorAll('.mode-group button').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await api('/api/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ manualRoute: btn.dataset.route })
+        });
+        toast(`Route mode set to ${btn.dataset.route}`);
+        loadStatus();
+      });
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('driverPattern').value = btn.dataset.pattern;
+      });
+    });
+
+    document.getElementById('driversForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        primaryInterface: document.getElementById('primaryInterface').value.trim(),
+        primaryMetric: Number(document.getElementById('primaryMetric').value),
+        secondaryInterface: document.getElementById('secondaryInterface').value.trim(),
+        secondaryMetric: Number(document.getElementById('secondaryMetric').value),
+        driverPattern: document.getElementById('driverPattern').value.trim()
+      };
+      await api('/api/drivers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      toast('Driver settings saved & sing-box reloaded');
+      loadStatus();
+      loadAdapters();
+    });
+
+    document.getElementById('togglePauseBtn').addEventListener('click', e => {
+      state.paused = !state.paused;
+      e.target.textContent = state.paused ? 'Resume Refresh' : 'Pause Refresh';
+    });
+    document.getElementById('refreshProcsBtn').addEventListener('click', loadProcesses);
+    document.getElementById('refreshAdaptersBtn').addEventListener('click', loadAdapters);
+    document.getElementById('refreshLogsBtn').addEventListener('click', loadLogs);
+    document.getElementById('connFilter').addEventListener('input', loadConnections);
+    document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
+
+    loadStatus();
+    loadConnections();
+    setInterval(() => {
+      loadStatus();
+      if (state.activeTab === 'connections') loadConnections();
+      if (state.activeTab === 'logs') loadLogs();
+    }, 2500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+sing-box.exe
+*.exe
+*.zip
+logs/
+*.log

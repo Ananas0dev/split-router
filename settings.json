@@ -1,0 +1,18 @@
+{
+  "primaryInterface": "Wi-Fi",
+  "primaryMetric": 10,
+  "secondaryInterface": "PhoneUSB",
+  "secondaryMetric": 100,
+  "driverPattern": "Remote NDIS|Samsung.*USB|Android",
+  "autoSwitch": true,
+  "manualRoute": "auto",
+  "uiPort": 9091,
+  "apiPort": 9090,
+  "apps": [
+    {
+      "name": "Discord.exe",
+      "mode": "auto",
+      "enabled": true
+    }
+  ]
+}

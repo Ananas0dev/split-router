@@ -1,0 +1,208 @@
+$ErrorActionPreference = "Stop"
+
+$BaseDir    = $PSScriptRoot
+$SingBoxExe = Join-Path $BaseDir "sing-box.exe"
+$UiHtmlPath = Join-Path (Join-Path $BaseDir "ui") "index.html"
+
+. (Join-Path $BaseDir "config-gen.ps1")
+
+function Send-Response {
+    param(
+        $Context,
+        [int]$StatusCode = 200,
+        [string]$ContentType = "application/json; charset=utf-8",
+        [string]$Body = "{}"
+    )
+    $res = $Context.Response
+    $res.StatusCode = $StatusCode
+    $res.ContentType = $ContentType
+    $res.Headers.Add("Cache-Control", "no-store")
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
+    $res.ContentLength64 = $bytes.Length
+    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+    $res.OutputStream.Close()
+}
+
+function Read-JsonBody {
+    param($Request)
+    $reader = New-Object System.IO.StreamReader($Request.InputStream, $Request.ContentEncoding)
+    $raw = $reader.ReadToEnd()
+    $reader.Close()
+    if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+    return ($raw | ConvertFrom-Json)
+}
+
+function Restart-SingBox {
+    param($Settings)
+    $cfgPath = Update-SingBoxConfig -BaseDir $BaseDir
+    Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 400
+    if (Test-Path $SingBoxExe) {
+        Start-Process -FilePath $SingBoxExe -ArgumentList "run -c `"$cfgPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
+        Write-RouterLog "Reloaded sing-box.exe with updated configuration" "INFO" $BaseDir
+    }
+}
+
+$settings = Get-RouterSettings -BaseDir $BaseDir
+$uiPort = if ($settings.uiPort) { [int]$settings.uiPort } else { 9091 }
+
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://127.0.0.1:$uiPort/")
+$listener.Start()
+Write-RouterLog "Web UI server listening on http://127.0.0.1:$uiPort/" "INFO" $BaseDir
+
+try {
+    while ($listener.IsListening) {
+        $ctx = $listener.GetContext()
+        $req = $ctx.Request
+        $path = $req.Url.AbsolutePath.TrimEnd('/')
+        if ($path -eq "") { $path = "/" }
+        $method = $req.HttpMethod
+
+        try {
+            $settings = Get-RouterSettings -BaseDir $BaseDir
+            $apiBase = "http://127.0.0.1:$($settings.apiPort)"
+
+            if ($method -eq "GET" -and $path -eq "/") {
+                if (Test-Path $UiHtmlPath) {
+                    $html = Get-Content -Raw -Path $UiHtmlPath -Encoding UTF8
+                    Send-Response $ctx 200 "text/html; charset=utf-8" $html
+                } else {
+                    Send-Response $ctx 404 "text/plain; charset=utf-8" "ui/index.html not found"
+                }
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/status") {
+                $sb = Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Select-Object -First 1
+                $routeNow = "unknown"
+                try {
+                    $proxy = Invoke-RestMethod -Method Get -Uri "$apiBase/proxies/discord-route" -TimeoutSec 2
+                    $routeNow = $proxy.now
+                } catch {}
+                $secAdapter = Get-NetAdapter -Name $settings.secondaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
+                $priAdapter = Get-NetAdapter -Name $settings.primaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
+
+                $payload = [ordered]@{
+                    singBoxPid       = if ($sb) { $sb.Id } else { $null }
+                    currentRoute     = $routeNow
+                    primaryStatus    = if ($priAdapter) { [string]$priAdapter.Status } else { "Missing" }
+                    secondaryStatus  = if ($secAdapter) { [string]$secAdapter.Status } else { "Disconnected" }
+                    settings         = $settings
+                } | ConvertTo-Json -Depth 6
+                Send-Response $ctx 200 "application/json; charset=utf-8" $payload
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/connections") {
+                try {
+                    $raw = (Invoke-WebRequest -UseBasicParsing -Uri "$apiBase/connections" -TimeoutSec 2).Content
+                    Send-Response $ctx 200 "application/json; charset=utf-8" $raw
+                } catch {
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"connections":[],"downloadTotal":0,"uploadTotal":0}'
+                }
+                continue
+            }
+
+            if ($method -eq "DELETE" -and $path -like "/api/connections/*") {
+                $id = $path.Substring("/api/connections/".Length)
+                try {
+                    Invoke-RestMethod -Method Delete -Uri "$apiBase/connections/$id" -TimeoutSec 2 | Out-Null
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                } catch {
+                    Send-Response $ctx 500 "application/json; charset=utf-8" (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json)
+                }
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/adapters") {
+                $metrics = @{}
+                Get-NetIPInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object {
+                    $metrics[$_.ifIndex] = $_.InterfaceMetric
+                }
+                $adapters = Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object {
+                    [ordered]@{
+                        name        = $_.Name
+                        description = $_.InterfaceDescription
+                        status      = [string]$_.Status
+                        ifIndex     = $_.ifIndex
+                        metric      = $metrics[$_.ifIndex]
+                    }
+                }
+                Send-Response $ctx 200 "application/json; charset=utf-8" (@($adapters) | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/processes") {
+                $procs = Get-Process -ErrorAction SilentlyContinue |
+                    Select-Object -ExpandProperty ProcessName -Unique |
+                    Sort-Object |
+                    ForEach-Object { "$_.exe" }
+                Send-Response $ctx 200 "application/json; charset=utf-8" (@($procs) | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/logs") {
+                $routerLogPath = Join-Path (Join-Path $BaseDir "logs") "router.log"
+                $sbLogPath = Join-Path (Join-Path $BaseDir "logs") "sing-box.log"
+                $routerLines = if (Test-Path $routerLogPath) { @(Get-Content -Path $routerLogPath -Tail 150) } else { @() }
+                $sbLines = if (Test-Path $sbLogPath) { @(Get-Content -Path $sbLogPath -Tail 150) } else { @() }
+                $payload = [ordered]@{
+                    router  = $routerLines
+                    singBox = $sbLines
+                } | ConvertTo-Json -Depth 4
+                Send-Response $ctx 200 "application/json; charset=utf-8" $payload
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/apps") {
+                $body = Read-JsonBody $req
+                $settings.apps = @($body.apps)
+                Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                Restart-SingBox -Settings $settings
+                Write-RouterLog "Updated routed applications ($($settings.apps.Count) entries)" "INFO" $BaseDir
+                Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/drivers") {
+                $body = Read-JsonBody $req
+                if ($body.primaryInterface)   { $settings.primaryInterface   = [string]$body.primaryInterface }
+                if ($body.secondaryInterface) { $settings.secondaryInterface = [string]$body.secondaryInterface }
+                if ($body.driverPattern)      { $settings.driverPattern      = [string]$body.driverPattern }
+                if ($body.primaryMetric)      { $settings.primaryMetric      = [int]$body.primaryMetric }
+                if ($body.secondaryMetric)    { $settings.secondaryMetric    = [int]$body.secondaryMetric }
+                Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                Restart-SingBox -Settings $settings
+                Write-RouterLog "Updated driver/adapter settings: primary=$($settings.primaryInterface), secondary=$($settings.secondaryInterface)" "INFO" $BaseDir
+                Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/route") {
+                $body = Read-JsonBody $req
+                $mode = [string]$body.manualRoute
+                if ($mode -in @("auto", "phone-out", "wifi-out")) {
+                    $settings.manualRoute = $mode
+                    Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                    if ($mode -in @("phone-out", "wifi-out")) {
+                        try {
+                            Invoke-RestMethod -Method Put -Uri "$apiBase/proxies/discord-route" -ContentType "application/json" -Body "{`"name`":`"$mode`"}" -TimeoutSec 2 | Out-Null
+                        } catch {}
+                    }
+                    Write-RouterLog "Route mode set to '$mode' from UI" "INFO" $BaseDir
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                } else {
+                    Send-Response $ctx 400 "application/json; charset=utf-8" '{"ok":false,"error":"Invalid manualRoute"}'
+                }
+                continue
+            }
+
+            Send-Response $ctx 404 "application/json; charset=utf-8" '{"error":"Not found"}'
+        } catch {
+            Send-Response $ctx 500 "application/json; charset=utf-8" (@{ error = $_.Exception.Message } | ConvertTo-Json)
+        }
+    }
+} finally {
+    $listener.Stop()
+}
