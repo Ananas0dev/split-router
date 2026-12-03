@@ -709,9 +709,9 @@
       const addSel = document.getElementById('newAppMode');
       const curAdd = addSel.value;
       addSel.innerHTML = [
-        `<option value="auto">Auto-Switch (active auto-detect driver)</option>`,
-        ...drivers.map(d => `<option value="${d.id}">Always ${d.label || d.id} (${d.id})</option>`),
-        `<option value="wifi-out">Always Primary (${settings.primaryInterface})</option>`
+        `<option value="auto">Auto-Switch (active auto-detect adapter)</option>`,
+        ...drivers.map(d => `<option value="${d.id}">Always ${d.label || d.id} → ${d.interfaceName}</option>`),
+        `<option value="wifi-out">Always Primary → ${settings.primaryInterface}</option>`
       ].join('');
       if (curAdd) addSel.value = curAdd;
 
@@ -822,17 +822,18 @@
     }
 
     function renderApps(apps, settings) {
-      const drivers = (settings?.drivers || []).filter(d => d.enabled);
       const tbody = document.getElementById('appsBody');
+      if (tbody.contains(document.activeElement)) return;
+      const drivers = (settings?.drivers || []).filter(d => d.enabled);
       tbody.innerHTML = apps.map((app, i) => `
         <tr>
           <td><input type="checkbox" ${app.enabled ? 'checked' : ''} onchange="toggleApp(${i}, this.checked)" /></td>
           <td class="mono">${app.name}</td>
           <td>
             <select onchange="changeAppMode(${i}, this.value)">
-              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (active auto-detect driver)</option>
-              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always ${d.label || d.id} (${d.id})</option>`).join('')}
-              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary (${settings?.primaryInterface || 'Wi-Fi'})</option>
+              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (active auto-detect adapter)</option>
+              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always ${d.label || d.id} → ${d.interfaceName}</option>`).join('')}
+              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary → ${settings?.primaryInterface || 'Wi-Fi'}</option>
             </select>
           </td>
           <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
