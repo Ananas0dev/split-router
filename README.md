@@ -1,8 +1,8 @@
-# SplitRouter
+# <img src="assets/logo.svg" width="32" align="absmiddle" alt="AppRoute logo" /> AppRoute
 
 Route specific Windows apps (Discord, OBS, etc.) over phone USB tethering or a second network adapter while keeping everything else on Wi-Fi or LAN.
 
-![SplitRouter Dashboard](assets/dashboard.png)
+![AppRoute Dashboard](assets/dashboard.png)
 
 ## Features
 

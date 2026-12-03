@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SplitRouter — Per-App Network Dashboard</title>
+  <title>AppRoute</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -322,7 +322,16 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>SplitRouter <span class="badge phone" id="routeBadge">...</span></h1>
+        <h1>
+          <svg viewBox="0 0 128 128" width="28" height="28" aria-hidden="true">
+            <rect x="4" y="4" width="120" height="120" rx="28" fill="#0f172a" stroke="#263248" stroke-width="4"/>
+            <path d="M64 52 C56 38 42 30 28 24 M28 24 L42 23 M28 24 L35 36" fill="none" stroke="#22c55e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M64 52 C72 38 86 30 100 24 M100 24 L86 23 M100 24 L93 36" fill="none" stroke="#3b82f6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M64 50 L64 18 M64 18 L55 29 M64 18 L73 29" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="40" y="52" width="48" height="56" rx="22" fill="#f59e0b"/>
+          </svg>
+          AppRoute <span class="badge phone" id="routeBadge">...</span>
+        </h1>
       </div>
       <div class="status-strip">
         <span class="pill"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>

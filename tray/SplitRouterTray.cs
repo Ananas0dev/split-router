@@ -92,18 +92,24 @@ namespace SplitRouterTray
             RefreshState();
         }
 
-        private static Icon CreateDotIcon(Color color)
+        private static Icon CreateDotIcon(Color crownColor)
         {
             using (var bmp = new Bitmap(16, 16))
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
-                using (var bg = new SolidBrush(Color.FromArgb(20, 26, 38)))
-                using (var fg = new SolidBrush(color))
+                using (var bg = new SolidBrush(Color.FromArgb(15, 23, 42)))
+                using (var pine = new SolidBrush(Color.FromArgb(245, 158, 11)))
+                using (var pen = new Pen(crownColor, 2.0f))
                 {
                     g.FillEllipse(bg, 0, 0, 15, 15);
-                    g.FillEllipse(fg, 3, 3, 10, 10);
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    g.DrawLine(pen, 8, 7, 4, 3);
+                    g.DrawLine(pen, 8, 7, 12, 3);
+                    g.DrawLine(pen, 8, 6, 8, 2);
+                    g.FillEllipse(pine, 5, 6, 6, 8);
                 }
                 IntPtr hIcon = bmp.GetHicon();
                 try

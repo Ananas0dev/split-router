@@ -79,8 +79,10 @@ if (-not (Test-Path $SingBoxExe)) {
 # 2. Compile native C# System Tray utility (SplitRouterTray.exe)
 if (Test-Path $TrayCs) {
     $csc = Join-Path $env:windir "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    $icoPath = Join-Path (Join-Path $BaseDir "assets") "approute.ico"
     if (Test-Path $csc) {
-        & $csc /nologo /target:winexe /optimize /out:"$TrayExe" /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "$TrayCs"
+        $icoArg = if (Test-Path $icoPath) { "/win32icon:`"$icoPath`"" } else { "" }
+        & $csc /nologo /target:winexe /optimize $icoArg /out:"$TrayExe" /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "$TrayCs"
         Write-Host "Compiled SplitRouterTray.exe." -ForegroundColor Green
     }
 }
