@@ -16,7 +16,12 @@ if (-not $isAdmin) {
 $BaseDir = $PSScriptRoot
 $SingBoxExe = Join-Path $BaseDir "sing-box.exe"
 $WatcherPath = Join-Path $BaseDir "watcher.ps1"
+$TrayCs = Join-Path (Join-Path $BaseDir "tray") "SplitRouterTray.cs"
+$TrayExe = Join-Path $BaseDir "SplitRouterTray.exe"
 $TaskName = "DiscordAutoRouter"
+$TrayTaskName = "SplitRouterTray"
+
+. (Join-Path $BaseDir "config-gen.ps1")
 
 # Pinned sing-box release and verified SHA-256 of sing-box.exe (v1.13.16 windows-amd64)
 $PinnedVersion = "v1.13.16"
@@ -71,12 +76,22 @@ if (-not (Test-Path $SingBoxExe)) {
     Write-Host "sing-box.exe already present." -ForegroundColor Green
 }
 
-# 2. Prevent Windows from disconnecting Wi-Fi when USB tethering / Ethernet connects
+# 2. Compile native C# System Tray utility (SplitRouterTray.exe)
+if (Test-Path $TrayCs) {
+    $csc = Join-Path $env:windir "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    if (Test-Path $csc) {
+        & $csc /nologo /target:winexe /optimize /out:"$TrayExe" /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "$TrayCs"
+        Write-Host "Compiled SplitRouterTray.exe." -ForegroundColor Green
+    }
+}
+
+# 3. Backup WcmSvc policy to windows-undo.json before setting fMinimizeConnections = 0
+Backup-WcmPolicy -BaseDir $BaseDir
 New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Force | Out-Null
 Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy" -Name "fMinimizeConnections" -Type DWord -Value 0
-Write-Host "Configured Windows WcmSvc fMinimizeConnections = 0 (keeps Wi-Fi active)." -ForegroundColor Green
+Write-Host "Configured Windows WcmSvc fMinimizeConnections = 0 (backed up to windows-undo.json)." -ForegroundColor Green
 
-# 3. Register and start the Scheduled Task
+# 4. Register and start DiscordAutoRouter (elevated watcher + sing-box)
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$WatcherPath`"" -WorkingDirectory $BaseDir
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
@@ -87,9 +102,20 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Pr
 
 Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName $TaskName
+
+# 5. Register and start SplitRouterTray (user-session tray icon)
+if (Test-Path $TrayExe) {
+    $trayAction = New-ScheduledTaskAction -Execute $TrayExe -WorkingDirectory $BaseDir
+    $trayPrincipal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+    Unregister-ScheduledTask -TaskName $TrayTaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Register-ScheduledTask -TaskName $TrayTaskName -Action $trayAction -Trigger $trigger -Principal $trayPrincipal -Settings $settings | Out-Null
+    Get-Process -Name "SplitRouterTray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-ScheduledTask -TaskName $TrayTaskName
+}
+
 Start-Sleep -Seconds 3
 
-# 4. Create Desktop shortcut to Web UI
+# 6. Create Desktop shortcut to Web UI
 $shortcutPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "SplitRouter Dashboard.url"
 @"
 [InternetShortcut]

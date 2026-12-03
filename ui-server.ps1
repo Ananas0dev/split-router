@@ -82,12 +82,15 @@ try {
                 } catch {}
                 $secAdapter = Get-NetAdapter -Name $settings.secondaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
                 $priAdapter = Get-NetAdapter -Name $settings.primaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
+                $usagePath = Join-Path $BaseDir "usage.json"
+                $usageObj = if (Test-Path $usagePath) { Get-Content -Raw -Path $usagePath | ConvertFrom-Json } else { $null }
 
                 $payload = [ordered]@{
                     singBoxPid       = if ($sb) { $sb.Id } else { $null }
                     currentRoute     = $routeNow
                     primaryStatus    = if ($priAdapter) { [string]$priAdapter.Status } else { "Missing" }
                     secondaryStatus  = if ($secAdapter) { [string]$secAdapter.Status } else { "Disconnected" }
+                    usage            = $usageObj
                     settings         = $settings
                 } | ConvertTo-Json -Depth 6
                 Send-Response $ctx 200 "application/json; charset=utf-8" $payload

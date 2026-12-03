@@ -1,3 +1,11 @@
+function Write-Utf8NoBom {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$Content
+    )
+    [System.IO.File]::WriteAllText($Path, $Content, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Get-RouterSettings {
     param([string]$BaseDir = $PSScriptRoot)
     $settingsPath = Join-Path $BaseDir "settings.json"
@@ -12,6 +20,11 @@ function Get-RouterSettings {
             driverPattern      = "Remote NDIS|Samsung.*USB|Android"
             autoSwitch         = $true
             manualRoute        = "auto"
+            DailyCapMB         = 0
+            MonthlyCapMB       = 0
+            probeHost          = "1.1.1.1"
+            probePort          = 443
+            probeTimeoutMs     = 1500
             uiPort             = 9091
             apiPort            = 9090
             drivers            = @()
@@ -37,6 +50,11 @@ function Get-RouterSettings {
             }
         ) -Force
     }
+    if ($null -eq $s.DailyCapMB)     { $s | Add-Member -NotePropertyName "DailyCapMB"     -NotePropertyValue 0        -Force }
+    if ($null -eq $s.MonthlyCapMB)   { $s | Add-Member -NotePropertyName "MonthlyCapMB"   -NotePropertyValue 0        -Force }
+    if (-not $s.probeHost)           { $s | Add-Member -NotePropertyName "probeHost"      -NotePropertyValue "1.1.1.1" -Force }
+    if (-not $s.probePort)           { $s | Add-Member -NotePropertyName "probePort"      -NotePropertyValue 443      -Force }
+    if (-not $s.probeTimeoutMs)      { $s | Add-Member -NotePropertyName "probeTimeoutMs" -NotePropertyValue 1500     -Force }
     return $s
 }
 
@@ -46,8 +64,7 @@ function Save-RouterSettings {
         [string]$BaseDir = $PSScriptRoot
     )
     $settingsPath = Join-Path $BaseDir "settings.json"
-    $json = $Settings | ConvertTo-Json -Depth 8
-    [System.IO.File]::WriteAllText($settingsPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Utf8NoBom -Path $settingsPath -Content ($Settings | ConvertTo-Json -Depth 8)
 }
 
 function Write-RouterLog {
@@ -67,6 +84,112 @@ function Write-RouterLog {
     }
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     Add-Content -Path $logPath -Value "[$ts] [$Level] $Message" -Encoding UTF8
+}
+
+function Get-UndoState {
+    param([string]$BaseDir = $PSScriptRoot)
+    $undoPath = Join-Path $BaseDir "windows-undo.json"
+    if (Test-Path $undoPath) {
+        return (Get-Content -Raw -Path $undoPath | ConvertFrom-Json)
+    }
+    return [PSCustomObject]@{
+        wcmPolicy = $null
+        adapters  = @{}
+    }
+}
+
+function Save-UndoState {
+    param($Undo, [string]$BaseDir = $PSScriptRoot)
+    $undoPath = Join-Path $BaseDir "windows-undo.json"
+    Write-Utf8NoBom -Path $undoPath -Content ($Undo | ConvertTo-Json -Depth 6)
+}
+
+function Backup-WcmPolicy {
+    param([string]$BaseDir = $PSScriptRoot)
+    $undo = Get-UndoState -BaseDir $BaseDir
+    if ($null -ne $undo.wcmPolicy) { return }
+    $regPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy"
+    $existed = $false
+    $prevVal = $null
+    if (Test-Path $regPath) {
+        $prop = Get-ItemProperty -Path $regPath -Name "fMinimizeConnections" -ErrorAction SilentlyContinue
+        if ($null -ne $prop) {
+            $existed = $true
+            $prevVal = [int]$prop.fMinimizeConnections
+        }
+    }
+    $undo.wcmPolicy = [PSCustomObject]@{
+        existed = $existed
+        value   = $prevVal
+    }
+    Save-UndoState -Undo $undo -BaseDir $BaseDir
+}
+
+function Backup-AdapterState {
+    param(
+        [Parameter(Mandatory)]$Adapter,
+        [string]$BaseDir = $PSScriptRoot
+    )
+    $undo = Get-UndoState -BaseDir $BaseDir
+    $key = [string]$Adapter.InterfaceDescription
+    if ([string]::IsNullOrWhiteSpace($key)) { $key = [string]$Adapter.Name }
+    $existingProps = $undo.adapters.PSObject.Properties.Name
+    if ($existingProps -contains $key) { return }
+
+    $ipIf = Get-NetIPInterface -InterfaceIndex $Adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+    $v6 = Get-NetAdapterBinding -Name $Adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+    $entry = [PSCustomObject]@{
+        name        = [string]$Adapter.Name
+        description = $key
+        metric      = if ($ipIf) { [int]$ipIf.InterfaceMetric } else { $null }
+        ipv6Enabled = if ($v6) { [bool]$v6.Enabled } else { $null }
+    }
+    $undo.adapters | Add-Member -NotePropertyName $key -NotePropertyValue $entry -Force
+    Save-UndoState -Undo $undo -BaseDir $BaseDir
+}
+
+function Restore-WindowsState {
+    param([string]$BaseDir = $PSScriptRoot)
+    $undoPath = Join-Path $BaseDir "windows-undo.json"
+    if (-not (Test-Path $undoPath)) {
+        Write-Host "No windows-undo.json found; nothing to restore." -ForegroundColor Yellow
+        return
+    }
+    $undo = Get-UndoState -BaseDir $BaseDir
+    $regPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy"
+
+    if ($null -ne $undo.wcmPolicy) {
+        if ($undo.wcmPolicy.existed) {
+            New-Item -Path $regPath -Force | Out-Null
+            Set-ItemProperty -Path $regPath -Name "fMinimizeConnections" -Type DWord -Value ([int]$undo.wcmPolicy.value)
+        } elseif (Test-Path $regPath) {
+            Remove-ItemProperty -Path $regPath -Name "fMinimizeConnections" -ErrorAction SilentlyContinue
+        }
+        Write-Host "Restored WcmSvc fMinimizeConnections policy." -ForegroundColor Green
+    }
+
+    if ($undo.adapters) {
+        foreach ($prop in $undo.adapters.PSObject.Properties) {
+            $entry = $prop.Value
+            $nic = Get-NetAdapter | Where-Object { $_.InterfaceDescription -eq $entry.description } | Select-Object -First 1
+            if (-not $nic) {
+                $nic = Get-NetAdapter -Name $entry.name -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($nic) {
+                if ($null -ne $entry.metric) {
+                    Set-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -InterfaceMetric ([int]$entry.metric) -ErrorAction SilentlyContinue
+                }
+                if ($null -ne $entry.ipv6Enabled) {
+                    if ($entry.ipv6Enabled) {
+                        Enable-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+                    } else {
+                        Disable-NetAdapterBinding -Name $nic.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+                    }
+                }
+                Write-Host "Restored adapter '$($nic.Name)' ($($entry.description))." -ForegroundColor Green
+            }
+        }
+    }
 }
 
 function Update-SingBoxConfig {
@@ -175,7 +298,6 @@ function Update-SingBoxConfig {
     }
 
     $configPath = Join-Path $BaseDir "discord-usb.json"
-    $json = $cfg | ConvertTo-Json -Depth 10
-    [System.IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Utf8NoBom -Path $configPath -Content ($cfg | ConvertTo-Json -Depth 10)
     return $configPath
 }

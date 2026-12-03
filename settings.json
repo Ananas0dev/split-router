@@ -6,6 +6,11 @@
   "driverPattern": "Remote NDIS|Samsung.*USB|Android",
   "autoSwitch": true,
   "manualRoute": "auto",
+  "DailyCapMB": 0,
+  "MonthlyCapMB": 0,
+  "probeHost": "1.1.1.1",
+  "probePort": 443,
+  "probeTimeoutMs": 1500,
   "uiPort": 9091,
   "apiPort": 9090,
   "drivers": [

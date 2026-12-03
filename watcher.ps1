@@ -4,6 +4,7 @@ $BaseDir    = $PSScriptRoot
 $SingBoxExe = Join-Path $BaseDir "sing-box.exe"
 $ConfigPath = Join-Path $BaseDir "discord-usb.json"
 $UiScript   = Join-Path $BaseDir "ui-server.ps1"
+$UsagePath  = Join-Path $BaseDir "usage.json"
 
 . (Join-Path $BaseDir "config-gen.ps1")
 
@@ -31,8 +32,36 @@ function Ensure-UiServer {
     }
 }
 
+function Test-InterfaceInternet {
+    param(
+        [int]$InterfaceIndex,
+        [string]$ProbeHost = "1.1.1.1",
+        [int]$ProbePort = 443,
+        [int]$TimeoutMs = 1500
+    )
+    $ipObj = Get-NetIPAddress -InterfaceIndex $InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -and $_.IPAddress -notlike "169.254.*" } |
+        Select-Object -First 1
+    if (-not $ipObj) { return $false }
+
+    $client = $null
+    try {
+        $localEp = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse($ipObj.IPAddress), 0)
+        $client = New-Object System.Net.Sockets.TcpClient($localEp)
+        $ar = $client.BeginConnect($ProbeHost, $ProbePort, $null, $null)
+        $ok = $ar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)
+        if (-not $ok) { return $false }
+        $client.EndConnect($ar)
+        return $client.Connected
+    } catch {
+        return $false
+    } finally {
+        if ($client) { $client.Dispose() }
+    }
+}
+
 function Test-DriverAdapter {
-    param($Driver)
+    param($Driver, $Settings)
     $targetName = [string]$Driver.interfaceName
     $pattern    = [string]$Driver.driverPattern
     $metric     = if ($Driver.metric) { [int]$Driver.metric } else { 100 }
@@ -59,7 +88,11 @@ function Test-DriverAdapter {
         $nic = Get-NetAdapter -Name $targetName -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Up" } | Select-Object -First 1
     }
 
-    if (-not $nic) { return $false }
+    if (-not $nic) {
+        return @{ connected = $false; probeOk = $false }
+    }
+
+    Backup-AdapterState -Adapter $nic -BaseDir $BaseDir
 
     $ipIf = Get-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4
     if ($ipIf -and $ipIf.InterfaceMetric -ne $metric) {
@@ -72,18 +105,98 @@ function Test-DriverAdapter {
         }
     }
 
-    return [bool](Get-NetRoute -InterfaceIndex $nic.ifIndex -DestinationPrefix "0.0.0.0/0")
+    $hasGw = [bool](Get-NetRoute -InterfaceIndex $nic.ifIndex -DestinationPrefix "0.0.0.0/0")
+    if (-not $hasGw) {
+        return @{ connected = $true; probeOk = $false }
+    }
+
+    $probeOk = Test-InterfaceInternet -InterfaceIndex $nic.ifIndex -ProbeHost $Settings.probeHost -ProbePort ([int]$Settings.probePort) -TimeoutMs ([int]$Settings.probeTimeoutMs)
+    return @{ connected = $true; probeOk = $probeOk }
 }
 
-function Get-ActiveDriverOutbound {
-    param($Settings)
-    foreach ($drv in $Settings.drivers) {
-        if (-not $drv.enabled -or -not $drv.autoDetect) { continue }
-        if (Test-DriverAdapter -Driver $drv) {
-            return [string]$drv.id
-        }
+function Load-UsageState {
+    if (Test-Path $UsagePath) {
+        try { return (Get-Content -Raw -Path $UsagePath | ConvertFrom-Json) } catch {}
     }
-    return "wifi-out"
+    return [PSCustomObject]@{
+        date            = (Get-Date -Format "yyyy-MM-dd")
+        month           = (Get-Date -Format "yyyy-MM")
+        dailyBytes      = [int64]0
+        monthlyBytes    = [int64]0
+        rateBytesPerSec = [int64]0
+        activeRoute     = "wifi-out"
+        probeOk         = $false
+        phoneConnected  = $false
+        capReached      = $false
+    }
+}
+
+$script:connBytesMap = @{}
+$script:lastUsageSave = Get-Date
+
+function Update-UsageTracking {
+    param(
+        $Usage,
+        $Settings,
+        [string]$ActiveRoute,
+        [bool]$PhoneConnected,
+        [bool]$ProbeOk
+    )
+    $today = Get-Date -Format "yyyy-MM-dd"
+    $thisMonth = Get-Date -Format "yyyy-MM"
+    if ($Usage.date -ne $today) {
+        $Usage.date = $today
+        $Usage.dailyBytes = [int64]0
+    }
+    if ($Usage.month -ne $thisMonth) {
+        $Usage.month = $thisMonth
+        $Usage.monthlyBytes = [int64]0
+    }
+
+    $apiBase = "http://127.0.0.1:$($Settings.apiPort)"
+    $deltaTotal = [int64]0
+    $seenIds = @{}
+
+    try {
+        $resp = Invoke-RestMethod -Method Get -Uri "$apiBase/connections" -TimeoutSec 2
+        foreach ($c in $resp.connections) {
+            $id = [string]$c.id
+            $chains = @($c.chains)
+            $isSecondary = ($chains | Where-Object { $_ -and $_ -ne "wifi-out" -and $_ -ne "discord-route" }).Count -gt 0
+            if (-not $isSecondary) { continue }
+
+            $seenIds[$id] = $true
+            $total = [int64]$c.upload + [int64]$c.download
+            $prev = if ($script:connBytesMap.ContainsKey($id)) { [int64]$script:connBytesMap[$id] } else { [int64]0 }
+            if ($total -gt $prev) {
+                $deltaTotal += ($total - $prev)
+            }
+            $script:connBytesMap[$id] = $total
+        }
+        foreach ($k in @($script:connBytesMap.Keys)) {
+            if (-not $seenIds.ContainsKey($k)) { $script:connBytesMap.Remove($k) }
+        }
+    } catch {}
+
+    $Usage.dailyBytes = [int64]$Usage.dailyBytes + $deltaTotal
+    $Usage.monthlyBytes = [int64]$Usage.monthlyBytes + $deltaTotal
+    $Usage.rateBytesPerSec = [int64]($deltaTotal / 2)
+    $Usage.activeRoute = $ActiveRoute
+    $Usage.phoneConnected = $PhoneConnected
+    $Usage.probeOk = $ProbeOk
+
+    $dailyCapBytes = if ($Settings.DailyCapMB -gt 0) { [int64]$Settings.DailyCapMB * 1MB } else { 0 }
+    $monthlyCapBytes = if ($Settings.MonthlyCapMB -gt 0) { [int64]$Settings.MonthlyCapMB * 1MB } else { 0 }
+    $capHit = (($dailyCapBytes -gt 0) -and ($Usage.dailyBytes -ge $dailyCapBytes)) -or
+              (($monthlyCapBytes -gt 0) -and ($Usage.monthlyBytes -ge $monthlyCapBytes))
+    $Usage.capReached = $capHit
+
+    $now = Get-Date
+    if ($deltaTotal -gt 0 -or (($now - $script:lastUsageSave).TotalSeconds -ge 8)) {
+        Write-Utf8NoBom -Path $UsagePath -Content ($Usage | ConvertTo-Json -Depth 4)
+        $script:lastUsageSave = $now
+    }
+    return $Usage
 }
 
 function Set-AutoRoute {
@@ -117,6 +230,8 @@ function Set-AutoRoute {
 }
 
 $settings = Get-RouterSettings -BaseDir $BaseDir
+$priNic = Get-NetAdapter -Name $settings.primaryInterface -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($priNic) { Backup-AdapterState -Adapter $priNic -BaseDir $BaseDir }
 $priMetric = if ($settings.primaryMetric) { [int]$settings.primaryMetric } else { 10 }
 Set-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -InterfaceMetric $priMetric
 
@@ -124,7 +239,9 @@ Write-RouterLog "SplitRouter watcher started in $BaseDir" "INFO" $BaseDir
 Ensure-SingBox -Settings $settings
 Ensure-UiServer -Settings $settings
 
+$usage = Load-UsageState
 $currentState = ""
+$probeFailCount = 0
 
 while ($true) {
     $settings = Get-RouterSettings -BaseDir $BaseDir
@@ -136,18 +253,60 @@ while ($true) {
         Set-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -InterfaceMetric $priMetric
     }
 
+    $anyConnected = $false
+    $anyProbeOk = $false
+    $bestOutbound = "wifi-out"
+
+    foreach ($drv in $settings.drivers) {
+        if (-not $drv.enabled -or -not $drv.autoDetect) { continue }
+        $res = Test-DriverAdapter -Driver $drv -Settings $settings
+        if ($res.connected) { $anyConnected = $true }
+        if ($res.probeOk) {
+            $anyProbeOk = $true
+            $bestOutbound = [string]$drv.id
+            break
+        }
+    }
+
+    $usage = Update-UsageTracking -Usage $usage -Settings $settings -ActiveRoute $(if ($currentState) { $currentState } else { "wifi-out" }) -PhoneConnected $anyConnected -ProbeOk $anyProbeOk
+
     $validTags = @("wifi-out") + @($settings.drivers | Where-Object { $_.enabled } | ForEach-Object { [string]$_.id })
     $manual = [string]$settings.manualRoute
+
     if ($manual -and $manual -ne "auto" -and ($validTags -contains $manual)) {
         $desired = $manual
+        $probeFailCount = 0
+    } elseif ($usage.capReached) {
+        if ($currentState -ne "wifi-out") {
+            Write-RouterLog "Data cap reached (daily=$([math]::Round($usage.dailyBytes/1MB,1))MB, monthly=$([math]::Round($usage.monthlyBytes/1MB,1))MB). Falling back to wifi-out." "WARN" $BaseDir
+        }
+        $desired = "wifi-out"
+        $probeFailCount = 0
+    } elseif ($anyProbeOk) {
+        $probeFailCount = 0
+        $desired = $bestOutbound
     } else {
-        $desired = Get-ActiveDriverOutbound -Settings $settings
+        if ($currentState -and $currentState -ne "wifi-out" -and $anyConnected) {
+            $probeFailCount++
+            if ($probeFailCount -lt 2) {
+                Write-RouterLog "Reachability probe failed ($probeFailCount/2) on $currentState; holding route for 1 more tick" "WARN" $BaseDir
+                $desired = $currentState
+            } else {
+                Write-RouterLog "Reachability probe failed 2 consecutive times; failing back to wifi-out" "WARN" $BaseDir
+                $desired = "wifi-out"
+            }
+        } else {
+            $probeFailCount = 0
+            $desired = "wifi-out"
+        }
     }
 
     if ($desired -ne $currentState) {
         try {
             Set-AutoRoute -TargetOutbound $desired -Settings $settings
             $currentState = $desired
+            $usage.activeRoute = $currentState
+            Write-Utf8NoBom -Path $UsagePath -Content ($usage | ConvertTo-Json -Depth 4)
         } catch {
             # API still starting up; retry on next tick
         }

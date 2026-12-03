@@ -1,5 +1,8 @@
 sing-box.exe
+SplitRouterTray.exe
 *.exe
 *.zip
 logs/
 *.log
+usage.json
+windows-undo.json
