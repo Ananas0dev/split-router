@@ -26,7 +26,8 @@ function Save-RouterSettings {
         [string]$BaseDir = $PSScriptRoot
     )
     $settingsPath = Join-Path $BaseDir "settings.json"
-    $Settings | ConvertTo-Json -Depth 6 | Set-Content -Path $settingsPath -Encoding UTF8
+    $json = $Settings | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText($settingsPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Write-RouterLog {
@@ -144,6 +145,7 @@ function Update-SingBoxConfig {
     }
 
     $configPath = Join-Path $BaseDir "discord-usb.json"
-    $cfg | ConvertTo-Json -Depth 10 | Set-Content -Path $configPath -Encoding UTF8
+    $json = $cfg | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding($false)))
     return $configPath
 }
