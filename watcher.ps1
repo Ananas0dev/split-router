@@ -34,11 +34,24 @@ function Ensure-UiServer {
 
 function Test-InterfaceInternet {
     param(
+        [string]$OutboundId,
+        [int]$ApiPort = 9090,
         [int]$InterfaceIndex,
         [string]$ProbeHost = "1.1.1.1",
         [int]$ProbePort = 443,
         [int]$TimeoutMs = 1500
     )
+    # Prefer sing-box's Clash API delay test so tun0 does not hijack the probe onto Wi-Fi
+    if (-not [string]::IsNullOrWhiteSpace($OutboundId)) {
+        try {
+            $url = "http://127.0.0.1:$ApiPort/proxies/$OutboundId/delay?timeout=$TimeoutMs&url=http://cp.cloudflare.com/generate_204"
+            $res = Invoke-RestMethod -Method Get -Uri $url -TimeoutSec ([Math]::Ceiling($TimeoutMs / 1000.0) + 1)
+            if ($res -and $res.delay -gt 0) { return $true }
+        } catch {
+            return $false
+        }
+    }
+
     $ipObj = Get-NetIPAddress -InterfaceIndex $InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -and $_.IPAddress -notlike "169.254.*" } |
         Select-Object -First 1
@@ -110,7 +123,7 @@ function Test-DriverAdapter {
         return @{ connected = $true; probeOk = $false }
     }
 
-    $probeOk = Test-InterfaceInternet -InterfaceIndex $nic.ifIndex -ProbeHost $Settings.probeHost -ProbePort ([int]$Settings.probePort) -TimeoutMs ([int]$Settings.probeTimeoutMs)
+    $probeOk = Test-InterfaceInternet -OutboundId ([string]$Driver.id) -ApiPort ([int]$Settings.apiPort) -InterfaceIndex $nic.ifIndex -ProbeHost $Settings.probeHost -ProbePort ([int]$Settings.probePort) -TimeoutMs ([int]$Settings.probeTimeoutMs)
     return @{ connected = $true; probeOk = $probeOk }
 }
 
