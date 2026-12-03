@@ -201,32 +201,38 @@ function Update-UsageTracking {
 
 function Set-AutoRoute {
     param(
+        [string]$SelectorTag = "discord-route",
         [string]$TargetOutbound,
+        [string]$MatchMode = "auto",
         $Settings
     )
     $apiBase = "http://127.0.0.1:$($Settings.apiPort)"
     $body = "{`"name`":`"$TargetOutbound`"}"
-    Invoke-RestMethod -Method Put -Uri "$apiBase/proxies/discord-route" -ContentType "application/json" -Body $body | Out-Null
+    Invoke-RestMethod -Method Put -Uri "$apiBase/proxies/$SelectorTag" -ContentType "application/json" -Body $body | Out-Null
 
     $autoNames = @()
     foreach ($app in $Settings.apps) {
-        if ($app.enabled -and ($app.mode -eq "auto" -or -not $app.mode)) {
+        if (-not $app.enabled) { continue }
+        $m = if ($app.mode) { [string]$app.mode } else { "auto" }
+        if ($m -eq $MatchMode) {
             $autoNames += $app.name
         }
     }
 
-    $conns = Invoke-RestMethod -Method Get -Uri "$apiBase/connections"
     $closed = 0
-    foreach ($c in $conns.connections) {
-        $proc = [string]$c.metadata.process
-        $path = [string]$c.metadata.processPath
-        $leaf = if ($path) { Split-Path $path -Leaf } else { "" }
-        if (($autoNames -contains $proc) -or ($autoNames -contains $leaf)) {
-            Invoke-RestMethod -Method Delete -Uri "$apiBase/connections/$($c.id)" | Out-Null
-            $closed++
+    if ($autoNames.Count -gt 0) {
+        $conns = Invoke-RestMethod -Method Get -Uri "$apiBase/connections"
+        foreach ($c in $conns.connections) {
+            $proc = [string]$c.metadata.process
+            $path = [string]$c.metadata.processPath
+            $leaf = if ($path) { Split-Path $path -Leaf } else { "" }
+            if (($autoNames -contains $proc) -or ($autoNames -contains $leaf)) {
+                Invoke-RestMethod -Method Delete -Uri "$apiBase/connections/$($c.id)" | Out-Null
+                $closed++
+            }
         }
     }
-    Write-RouterLog "Switched discord-route -> $TargetOutbound (reset $closed active socket(s))" "INFO" $BaseDir
+    Write-RouterLog "Switched $SelectorTag -> $TargetOutbound (reset $closed active socket(s))" "INFO" $BaseDir
 }
 
 $settings = Get-RouterSettings -BaseDir $BaseDir
@@ -242,6 +248,7 @@ Ensure-UiServer -Settings $settings
 $usage = Load-UsageState
 $currentState = ""
 $probeFailCount = 0
+$perDriverState = @{}
 
 while ($true) {
     $settings = Get-RouterSettings -BaseDir $BaseDir
@@ -257,15 +264,17 @@ while ($true) {
     $anyConnected = $false
     $anyProbeOk = $false
     $bestOutbound = "wifi-out"
+    $driverProbeMap = @{}
 
     foreach ($drv in $settings.drivers) {
-        if (-not $drv.enabled -or -not $drv.autoDetect) { continue }
+        if (-not $drv.enabled) { continue }
         $res = Test-DriverAdapter -Driver $drv -Settings $settings
+        $driverProbeMap[[string]$drv.id] = [bool]$res.probeOk
+        if (-not $drv.autoDetect) { continue }
         if ($res.connected) { $anyConnected = $true }
-        if ($res.probeOk) {
+        if ($res.probeOk -and -not $anyProbeOk) {
             $anyProbeOk = $true
             $bestOutbound = [string]$drv.id
-            break
         }
     }
 
@@ -304,12 +313,24 @@ while ($true) {
 
     if ($desired -ne $currentState) {
         try {
-            Set-AutoRoute -TargetOutbound $desired -Settings $settings
+            Set-AutoRoute -SelectorTag "discord-route" -TargetOutbound $desired -MatchMode "auto" -Settings $settings
             $currentState = $desired
             $usage.activeRoute = $currentState
             Write-Utf8NoBom -Path $UsagePath -Content ($usage | ConvertTo-Json -Depth 4)
         } catch {
             # API still starting up; retry on next tick
+        }
+    }
+
+    # Update per-app dedicated auto-<driverId> selectors if any app uses mode "auto:<driverId>"
+    $usedAutoTargets = @($settings.apps | Where-Object { $_.enabled -and $_.mode -like "auto:*" } | ForEach-Object { $_.mode.Substring(5) } | Select-Object -Unique)
+    foreach ($drvId in $usedAutoTargets) {
+        $drvDesired = if (-not $usage.capReached -and $driverProbeMap[$drvId]) { $drvId } else { "wifi-out" }
+        if ($perDriverState[$drvId] -ne $drvDesired) {
+            try {
+                Set-AutoRoute -SelectorTag "auto-$drvId" -TargetOutbound $drvDesired -MatchMode "auto:$drvId" -Settings $settings
+                $perDriverState[$drvId] = $drvDesired
+            } catch {}
         }
     }
     Start-Sleep -Seconds 2

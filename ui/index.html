@@ -709,9 +709,10 @@
       const addSel = document.getElementById('newAppMode');
       const curAdd = addSel.value;
       addSel.innerHTML = [
-        `<option value="auto">Auto-Switch (active auto-detect adapter)</option>`,
-        ...drivers.map(d => `<option value="${d.id}">Always ${d.label || d.id} → ${d.interfaceName}</option>`),
-        `<option value="wifi-out">Always Primary → ${settings.primaryInterface}</option>`
+        `<option value="auto">Auto-Switch → Any active driver</option>`,
+        ...drivers.map(d => `<option value="auto:${d.id}">Auto-Switch → ${d.label || d.id} (${d.interfaceName})</option>`),
+        ...drivers.map(d => `<option value="${d.id}">Always → ${d.label || d.id} (${d.interfaceName})</option>`),
+        `<option value="wifi-out">Always → Primary (${settings.primaryInterface})</option>`
       ].join('');
       if (curAdd) addSel.value = curAdd;
 
@@ -831,9 +832,10 @@
           <td class="mono">${app.name}</td>
           <td>
             <select onchange="changeAppMode(${i}, this.value)">
-              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch (active auto-detect adapter)</option>
-              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always ${d.label || d.id} → ${d.interfaceName}</option>`).join('')}
-              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always Primary → ${settings?.primaryInterface || 'Wi-Fi'}</option>
+              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch → Any active driver</option>
+              ${drivers.map(d => `<option value="auto:${d.id}" ${app.mode === 'auto:' + d.id ? 'selected' : ''}>Auto-Switch → ${d.label || d.id} (${d.interfaceName})</option>`).join('')}
+              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always → ${d.label || d.id} (${d.interfaceName})</option>`).join('')}
+              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always → Primary (${settings?.primaryInterface || 'Wi-Fi'})</option>
             </select>
           </td>
           <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
