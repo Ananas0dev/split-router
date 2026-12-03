@@ -413,6 +413,10 @@
             <strong>Usage &amp; Ping by Driver</strong>
             <span class="mono" style="font-size:0.78rem;color:var(--muted)" id="usageDateLabel">—</span>
           </div>
+          <div class="row" style="align-items:center;gap:18px;margin-bottom:14px">
+            <svg id="usagePieSvg" viewBox="0 0 120 120" width="110" height="110" style="flex-shrink:0" aria-label="Driver usage pie chart"></svg>
+            <div id="usagePieLegend" style="display:flex;flex-direction:column;gap:6px;font-size:0.84rem;flex:1"></div>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -429,10 +433,23 @@
         <div class="panel">
           <div class="toolbar">
             <strong>Usage by App &amp; Driver (Today)</strong>
+            <div class="row" style="gap:6px">
+              <select id="usageGroupBy" title="Organize usage rows by App, Driver, or Flat list" style="padding:5px 8px;font-size:0.8rem">
+                <option value="flat">Flat (App + Driver)</option>
+                <option value="app">Group by App</option>
+                <option value="driver">Group by Driver</option>
+              </select>
+              <select id="usageSortBy" title="Sort usage rows" style="padding:5px 8px;font-size:0.8rem">
+                <option value="bytes-desc">Most Used</option>
+                <option value="app-asc">App (A–Z)</option>
+                <option value="driver-asc">Driver (A–Z)</option>
+              </select>
+              <button type="button" class="btn secondary" id="usagePauseBtn" style="padding:5px 10px;font-size:0.8rem" title="Pause live updates while reading">Pause</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead>
+              <thead id="usageAppHead">
                 <tr>
                   <th>Application</th>
                   <th>Driver / Outbound</th>
@@ -818,14 +835,51 @@
       setTimeout(loadStatus, 1200);
     };
 
-    function renderUsage(s) {
+    function renderUsage(s, force = false) {
       const u = s.usage;
       if (!u) return;
+      if (state.usagePaused && !force) return;
+      const usagePanel = document.getElementById('panel-usage');
+      if (!force && usagePanel.matches(':hover') && state.usageRenderedOnce) return;
+      state.usageRenderedOnce = true;
+
       document.getElementById('usageDateLabel').textContent = `${u.date || ''} (Month: ${fmtBytes(u.monthlyBytes || 0)})`;
 
       const lat = u.latencies || {};
       const byDrv = u.byDriver || {};
       const allKeys = Array.from(new Set(['wifi-out', ...(s.settings?.drivers || []).map(d => d.id), ...Object.keys(byDrv)]));
+
+      // SVG Donut Chart
+      const palette = { 'wifi-out': '#22c55e', 'phone-out': '#06b6d4' };
+      const extraColors = ['#f59e0b', '#8b5cf6', '#ec4899', '#3b82f6'];
+      let colorIdx = 0;
+      const getCol = k => palette[k] || extraColors[colorIdx++ % extraColors.length];
+      const totalDrvBytes = allKeys.reduce((acc, k) => acc + (byDrv[k] || 0), 0);
+      const svg = document.getElementById('usagePieSvg');
+      const legend = document.getElementById('usagePieLegend');
+
+      if (totalDrvBytes <= 0) {
+        svg.innerHTML = `<circle cx="60" cy="60" r="44" fill="none" stroke="var(--border)" stroke-width="18"/><text x="60" y="64" text-anchor="middle" fill="var(--muted)" font-size="11">0 B</text>`;
+        legend.innerHTML = '<span style="color:var(--muted)">No traffic recorded yet</span>';
+      } else {
+        const r = 44, circ = 2 * Math.PI * r;
+        let offset = 0;
+        const segments = [];
+        const legItems = [];
+        allKeys.forEach(k => {
+          const val = byDrv[k] || 0;
+          if (val <= 0) return;
+          const pct = val / totalDrvBytes;
+          const dash = pct * circ;
+          const col = getCol(k);
+          segments.push(`<circle cx="60" cy="60" r="${r}" fill="none" stroke="${col}" stroke-width="18" stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 60 60)"/>`);
+          offset += dash;
+          legItems.push(`<div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:${col};display:inline-block"></span><span class="mono">${k}</span></span><span class="mono">${(pct * 100).toFixed(1)}% (${fmtBytes(val)})</span></div>`);
+        });
+        svg.innerHTML = segments.join('') + `<text x="60" y="64" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">${fmtBytes(totalDrvBytes)}</text>`;
+        legend.innerHTML = legItems.join('');
+      }
+
       document.getElementById('usageDriversBody').innerHTML = allKeys.map(k => {
         const ms = lat[k];
         const pingBadge = ms ? `<span class="badge ${ms < 90 ? 'wifi' : 'warn'}">${ms} ms</span>` : '<span style="color:var(--muted)">—</span>';
@@ -837,16 +891,59 @@
       }).join('');
 
       const byApp = u.byAppDriver || {};
-      const entries = Object.entries(byApp).sort((a, b) => b[1] - a[1]);
-      document.getElementById('usageAppDriversBody').innerHTML = entries.map(([key, bytes]) => {
+      const groupBy = document.getElementById('usageGroupBy').value;
+      const sortBy = document.getElementById('usageSortBy').value;
+      const head = document.getElementById('usageAppHead');
+      const body = document.getElementById('usageAppDriversBody');
+
+      const parsed = Object.entries(byApp).map(([key, bytes]) => {
         const [app, drv] = key.split('|');
-        const isSec = drv && drv !== 'wifi-out';
-        return `<tr>
-          <td><strong>${app}</strong></td>
-          <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${drv || 'wifi-out'}</span></td>
-          <td class="mono">${fmtBytes(bytes)}</td>
-        </tr>`;
-      }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
+        return { app: app || '(system)', drv: drv || 'wifi-out', bytes: bytes || 0 };
+      });
+
+      if (groupBy === 'app') {
+        head.innerHTML = '<tr><th>Application</th><th>Drivers Breakdown</th><th>Total Used</th></tr>';
+        const map = {};
+        parsed.forEach(x => {
+          if (!map[x.app]) map[x.app] = { app: x.app, total: 0, drivers: {} };
+          map[x.app].total += x.bytes;
+          map[x.app].drivers[x.drv] = (map[x.app].drivers[x.drv] || 0) + x.bytes;
+        });
+        const list = Object.values(map).sort((a, b) => sortBy === 'app-asc' ? a.app.localeCompare(b.app) : b.total - a.total);
+        body.innerHTML = list.map(g => {
+          const pills = Object.entries(g.drivers).map(([d, b]) =>
+            `<span class="badge ${d !== 'wifi-out' ? 'phone' : 'wifi'}" style="margin-right:4px">${d}: ${fmtBytes(b)}</span>`
+          ).join('');
+          return `<tr><td><strong>${g.app}</strong></td><td>${pills}</td><td class="mono">${fmtBytes(g.total)}</td></tr>`;
+        }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
+      } else if (groupBy === 'driver') {
+        head.innerHTML = '<tr><th>Driver / Outbound</th><th>Top Applications</th><th>Total Used</th></tr>';
+        const map = {};
+        parsed.forEach(x => {
+          if (!map[x.drv]) map[x.drv] = { drv: x.drv, total: 0, apps: [] };
+          map[x.drv].total += x.bytes;
+          map[x.drv].apps.push(x);
+        });
+        const list = Object.values(map).sort((a, b) => sortBy === 'driver-asc' ? a.drv.localeCompare(b.drv) : b.total - a.total);
+        body.innerHTML = list.map(g => {
+          const topApps = g.apps.sort((a, b) => b.bytes - a.bytes).slice(0, 6).map(a =>
+            `<span class="mono" style="margin-right:8px">${a.app} (${fmtBytes(a.bytes)})</span>`
+          ).join('');
+          return `<tr><td><span class="badge ${g.drv !== 'wifi-out' ? 'phone' : 'wifi'}">${g.drv}</span></td><td style="font-size:0.8rem">${topApps}</td><td class="mono">${fmtBytes(g.total)}</td></tr>`;
+        }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
+      } else {
+        head.innerHTML = '<tr><th>Application</th><th>Driver / Outbound</th><th>Total Used</th></tr>';
+        parsed.sort((a, b) => {
+          if (sortBy === 'app-asc') return a.app.localeCompare(b.app);
+          if (sortBy === 'driver-asc') return a.drv.localeCompare(b.drv) || (b.bytes - a.bytes);
+          return b.bytes - a.bytes;
+        });
+        body.innerHTML = parsed.map(x => `<tr>
+          <td><strong>${x.app}</strong></td>
+          <td><span class="badge ${x.drv !== 'wifi-out' ? 'phone' : 'wifi'}">${x.drv}</span></td>
+          <td class="mono">${fmtBytes(x.bytes)}</td>
+        </tr>`).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
+      }
 
       const banner = document.getElementById('pingAdvisorBanner');
       const advice = u.pingAdvice || [];
@@ -1097,6 +1194,13 @@
     document.getElementById('refreshLogsBtn').addEventListener('click', loadLogs);
     document.getElementById('connFilter').addEventListener('input', loadConnections);
     document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
+    document.getElementById('usageGroupBy').addEventListener('change', () => state.status && renderUsage(state.status, true));
+    document.getElementById('usageSortBy').addEventListener('change', () => state.status && renderUsage(state.status, true));
+    document.getElementById('usagePauseBtn').addEventListener('click', e => {
+      state.usagePaused = !state.usagePaused;
+      e.target.textContent = state.usagePaused ? 'Resume' : 'Pause';
+      if (!state.usagePaused && state.status) renderUsage(state.status, true);
+    });
 
     document.getElementById('autoPlugBtn').addEventListener('click', async () => {
       const cur = state.status?.settings?.autoSwitch !== false;
