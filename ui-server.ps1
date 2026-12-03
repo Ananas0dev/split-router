@@ -238,6 +238,34 @@ try {
                 continue
             }
 
+            if ($method -eq "POST" -and $path -eq "/api/engine") {
+                $body = Read-JsonBody $req
+                $act = [string]$body.action
+                if ($act -eq "stop") {
+                    Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                    Write-RouterLog "sing-box.exe stopped from Web UI" "WARN" $BaseDir
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true,"action":"stop"}'
+                } elseif ($act -eq "start") {
+                    $cfgPath = Update-SingBoxConfig -BaseDir $BaseDir
+                    if (-not (Get-Process -Name "sing-box" -ErrorAction SilentlyContinue)) {
+                        Start-Process -FilePath $SingBoxExe -ArgumentList "run -c `"$cfgPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
+                    }
+                    $watcherRunning = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*watcher.ps1*' }
+                    if (-not $watcherRunning) {
+                        $wPath = Join-Path $BaseDir "watcher.ps1"
+                        Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
+                    }
+                    Write-RouterLog "Engine started from Web UI" "INFO" $BaseDir
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true,"action":"start"}'
+                } elseif ($act -eq "restart") {
+                    Restart-SingBox -Settings $settings
+                    Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true,"action":"restart"}'
+                } else {
+                    Send-Response $ctx 400 "application/json; charset=utf-8" '{"ok":false,"error":"Invalid action"}'
+                }
+                continue
+            }
+
             if ($method -eq "POST" -and $path -eq "/api/route") {
                 $body = Read-JsonBody $req
                 if ($null -ne $body.autoSwitch) {

@@ -337,6 +337,11 @@
       </div>
       <div class="status-strip">
         <span class="pill" title="sing-box core routing engine process ID"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
+        <div class="mode-group" role="group" aria-label="Engine Controls" title="Start, Restart, or Stop the sing-box routing engine">
+          <button type="button" onclick="engineAction('start')" title="Start sing-box routing engine">Start</button>
+          <button type="button" onclick="engineAction('restart')" title="Reload config and restart sing-box">Restart</button>
+          <button type="button" onclick="engineAction('stop')" title="Stop sing-box (traffic bypasses AppRoute)">Stop</button>
+        </div>
         <span class="pill" title="Primary fallback network adapter status"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
         <span class="pill" title="Secondary / phone USB adapter status"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
         <div class="mode-group" role="group" aria-label="Route Override" title="Override where Auto-Switch apps route right now">
@@ -351,17 +356,20 @@
 
     <div role="tablist" aria-label="SplitRouter Sections">
       <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections" title="View live sockets and which adapter each app is using">Connections</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-usage" id="tab-usage" tabindex="-1" title="Track daily data usage per driver and per app, plus live ping">Usage &amp; Ping</button>
       <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1" title="Choose which apps route via phone, primary, or auto-switch">Applications</button>
       <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1" title="Configure network adapters, driver regexes, and IPv4 metrics">Drivers &amp; Adapters</button>
       <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1" title="Inspect watcher and sing-box core logs">Logs</button>
     </div>
 
+    <div id="pingAdvisorBanner" class="panel" style="display:none;border-color:var(--amber);background:rgba(245,158,11,0.08)"></div>
+
     <!-- Connections Tab -->
     <section role="tabpanel" id="panel-connections" aria-labelledby="tab-connections">
       <div class="cards">
         <div class="card"><div class="label">Active Connections</div><div class="value" id="statTotal">0</div></div>
-        <div class="card"><div class="label">Phone / Secondary</div><div class="value" id="statPhone">0</div></div>
-        <div class="card"><div class="label">Primary (Wi-Fi/LAN)</div><div class="value" id="statWifi">0</div></div>
+        <div class="card"><div class="label">Secondary / Phone</div><div class="value" id="statPhone">0</div><div class="mono" id="statPhoneBytes" style="font-size:0.78rem;color:var(--muted);margin-top:4px">0 B / 0 B</div></div>
+        <div class="card"><div class="label">Primary (Wi-Fi/LAN)</div><div class="value" id="statWifi">0</div><div class="mono" id="statWifiBytes" style="font-size:0.78rem;color:var(--muted);margin-top:4px">0 B / 0 B</div></div>
         <div class="card"><div class="label">Total Traffic (↓ / ↑)</div><div class="value mono" id="statTraffic">0 B / 0 B</div></div>
       </div>
       <div class="panel">
@@ -397,6 +405,47 @@
       </div>
     </section>
 
+    <!-- Usage & Ping Tab -->
+    <section role="tabpanel" id="panel-usage" aria-labelledby="tab-usage" hidden>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="toolbar">
+            <strong>Usage &amp; Ping by Driver</strong>
+            <span class="mono" style="font-size:0.78rem;color:var(--muted)" id="usageDateLabel">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Driver / Outbound</th>
+                  <th>Live Ping</th>
+                  <th>Used Today</th>
+                </tr>
+              </thead>
+              <tbody id="usageDriversBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="toolbar">
+            <strong>Usage by App &amp; Driver (Today)</strong>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Application</th>
+                  <th>Driver / Outbound</th>
+                  <th>Total Used</th>
+                </tr>
+              </thead>
+              <tbody id="usageAppDriversBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Applications Tab -->
     <section role="tabpanel" id="panel-apps" aria-labelledby="tab-apps" hidden>
       <div class="panel">
@@ -420,6 +469,10 @@
       </div>
 
       <div class="panel">
+        <div id="pingNoticeBox" style="font-size:0.82rem;color:var(--muted);margin-bottom:10px">
+          <strong>Ping Guard (multi-driver apps only):</strong> Set a latency threshold (e.g. <code>120</code> ms) to get a switch prompt when another driver is faster.
+          <span style="color:var(--amber)">Warning: choosing <em>Auto-Switch on Spike</em> closes active sockets and <strong>will kick you out of multiplayer games</strong>; use <em>Notify Only</em> for games.</span>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -427,6 +480,7 @@
                 <th>Enabled</th>
                 <th>Process Name</th>
                 <th>Routing Mode</th>
+                <th id="pingColHeader">Ping Guard (ms / Action)</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -753,6 +807,67 @@
       loadStatus();
     };
 
+    window.engineAction = async (action) => {
+      if (action === 'stop' && !confirm('Stop sing-box routing engine? Traffic will bypass AppRoute until started again.')) return;
+      await api('/api/engine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      toast(`Engine ${action} requested`);
+      setTimeout(loadStatus, 1200);
+    };
+
+    function renderUsage(s) {
+      const u = s.usage;
+      if (!u) return;
+      document.getElementById('usageDateLabel').textContent = `${u.date || ''} (Month: ${fmtBytes(u.monthlyBytes || 0)})`;
+
+      const lat = u.latencies || {};
+      const byDrv = u.byDriver || {};
+      const allKeys = Array.from(new Set(['wifi-out', ...(s.settings?.drivers || []).map(d => d.id), ...Object.keys(byDrv)]));
+      document.getElementById('usageDriversBody').innerHTML = allKeys.map(k => {
+        const ms = lat[k];
+        const pingBadge = ms ? `<span class="badge ${ms < 90 ? 'wifi' : 'warn'}">${ms} ms</span>` : '<span style="color:var(--muted)">—</span>';
+        return `<tr>
+          <td class="mono">${k}</td>
+          <td>${pingBadge}</td>
+          <td class="mono">${fmtBytes(byDrv[k] || 0)}</td>
+        </tr>`;
+      }).join('');
+
+      const byApp = u.byAppDriver || {};
+      const entries = Object.entries(byApp).sort((a, b) => b[1] - a[1]);
+      document.getElementById('usageAppDriversBody').innerHTML = entries.map(([key, bytes]) => {
+        const [app, drv] = key.split('|');
+        const isSec = drv && drv !== 'wifi-out';
+        return `<tr>
+          <td><strong>${app}</strong></td>
+          <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${drv || 'wifi-out'}</span></td>
+          <td class="mono">${fmtBytes(bytes)}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
+
+      const banner = document.getElementById('pingAdvisorBanner');
+      const advice = u.pingAdvice || [];
+      if (advice.length > 0) {
+        const a = advice[0];
+        banner.style.display = 'flex';
+        banner.style.alignItems = 'center';
+        banner.style.justifyContent = 'space-between';
+        banner.style.gap = '12px';
+        banner.innerHTML = `
+          <div>
+            <strong>Ping Advisor:</strong> <code>${a.app}</code> on <code>${a.currentOut}</code> is <strong>${a.currentMs} ms</strong> (threshold ${a.thresholdMs} ms), while <code>${a.bestOut}</code> is <strong>${a.bestMs} ms</strong>.
+            <span style="color:var(--muted);font-size:0.82rem">(Note: switching resets active sockets and can disconnect active game matches.)</span>
+          </div>
+          <button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch to ${a.bestOut}</button>
+        `;
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+
     async function loadStatus() {
       try {
         const s = await api('/api/status');
@@ -772,6 +887,7 @@
 
         syncModeControls(s.settings);
         renderApps(s.settings.apps || [], s.settings);
+        renderUsage(s);
 
         if (state.driversDraft.length === 0) {
           state.driversDraft = structuredClone(s.settings.drivers || []);
@@ -793,15 +909,25 @@
         const outFilter = document.getElementById('connOutboundFilter').value;
 
         let secCount = 0, wifiCount = 0;
+        let secDown = 0, secUp = 0, wifiDown = 0, wifiUp = 0;
         conns.forEach(c => {
           const ch = (c.chains || []).join(' ');
-          if (ch && !ch.startsWith('wifi-out')) secCount++;
-          else wifiCount++;
+          if (ch && !ch.startsWith('wifi-out')) {
+            secCount++;
+            secDown += c.download || 0;
+            secUp += c.upload || 0;
+          } else {
+            wifiCount++;
+            wifiDown += c.download || 0;
+            wifiUp += c.upload || 0;
+          }
         });
 
         document.getElementById('statTotal').textContent = conns.length;
         document.getElementById('statPhone').textContent = secCount;
+        document.getElementById('statPhoneBytes').textContent = `${fmtBytes(secDown)} / ${fmtBytes(secUp)}`;
         document.getElementById('statWifi').textContent = wifiCount;
+        document.getElementById('statWifiBytes').textContent = `${fmtBytes(wifiDown)} / ${fmtBytes(wifiUp)}`;
         document.getElementById('statTraffic').textContent = `${fmtBytes(data.downloadTotal)} / ${fmtBytes(data.uploadTotal)}`;
 
         const rows = conns.filter(c => {
@@ -843,7 +969,21 @@
       const tbody = document.getElementById('appsBody');
       if (tbody.contains(document.activeElement)) return;
       const drivers = (settings?.drivers || []).filter(d => d.enabled);
-      tbody.innerHTML = apps.map((app, i) => `
+      const multiDriver = drivers.length >= 1;
+      document.getElementById('pingNoticeBox').style.display = multiDriver ? 'block' : 'none';
+      tbody.innerHTML = apps.map((app, i) => {
+        const isAuto = !app.mode || app.mode === 'auto' || app.mode.startsWith('auto:');
+        const pingCell = (multiDriver && isAuto)
+          ? `<div class="row" style="gap:6px">
+               <input type="number" min="0" max="2000" value="${app.pingThresholdMs || 0}" onchange="changeAppPing(${i}, 'pingThresholdMs', Number(this.value))"
+                 title="Latency threshold in ms (0 = disabled)" style="width:76px;padding:4px 7px" />
+               <select onchange="changeAppPing(${i}, 'pingAction', this.value)" title="Notify only is safe for games; Auto-Switch drops active sockets and will kick from multiplayer games" style="padding:4px 7px">
+                 <option value="notify" ${(app.pingAction || 'notify') === 'notify' ? 'selected' : ''}>Notify only (safe)</option>
+                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Auto-switch (kicks games!)</option>
+               </select>
+             </div>`
+          : `<span style="color:var(--muted);font-size:0.8rem">Single profile (N/A)</span>`;
+        return `
         <tr>
           <td><input type="checkbox" ${app.enabled ? 'checked' : ''} onchange="toggleApp(${i}, this.checked)" /></td>
           <td class="mono">${app.name}</td>
@@ -855,10 +995,18 @@
               <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always → Primary (${settings?.primaryInterface || 'Wi-Fi'})</option>
             </select>
           </td>
+          <td>${pingCell}</td>
           <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
+
+    window.changeAppPing = (i, key, val) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps[i][key] = val;
+      saveApps(apps);
+    };
 
     async function saveApps(apps) {
       await api('/api/apps', {

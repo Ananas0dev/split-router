@@ -15,7 +15,41 @@ function Ensure-SingBox {
         if (Test-Path $SingBoxExe) {
             Write-RouterLog "Starting sing-box.exe with $ConfigPath" "INFO" $BaseDir
             Start-Process -FilePath $SingBoxExe -ArgumentList "run -c `"$ConfigPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
-            Start-Sleep -Seconds 2
+            # Ping Guard Advisor (only when 2+ routes exist and app is in auto mode with pingThresholdMs > 0)
+    $adviceList = @()
+    $latProps = if ($usage.latencies) { $usage.latencies.PSObject.Properties } else { @() }
+    if ($latProps.Count -ge 2) {
+        $bestLat = ($latProps | Sort-Object Value | Select-Object -First 1)
+        foreach ($app in $settings.apps) {
+            if (-not $app.enabled -or [int]$app.pingThresholdMs -le 0) { continue }
+            $m = if ($app.mode) { [string]$app.mode } else { "auto" }
+            if ($m -ne "auto" -and $m -notlike "auto:*") { continue }
+            $curOut = if ($m -eq "auto") { $currentState } else { $perDriverState[$m.Substring(5)] }
+            if (-not $curOut) { $curOut = "wifi-out" }
+            $curLatProp = $latProps | Where-Object { $_.Name -eq $curOut } | Select-Object -First 1
+            if ($curLatProp -and $bestLat -and ($curLatProp.Value -gt [int]$app.pingThresholdMs) -and ($bestLat.Name -ne $curOut) -and (($curLatProp.Value - $bestLat.Value) -ge 30)) {
+                if ($app.pingAction -eq "auto-switch" -and $m -eq "auto") {
+                    try {
+                        Set-AutoRoute -SelectorTag "discord-route" -TargetOutbound $bestLat.Name -MatchMode "auto" -Settings $settings
+                        $currentState = $bestLat.Name
+                        Write-RouterLog "Ping Guard auto-switched $($app.name) -> $($bestLat.Name) ($($curLatProp.Value)ms > $($app.pingThresholdMs)ms; best=$($bestLat.Value)ms)" "WARN" $BaseDir
+                    } catch {}
+                } else {
+                    $adviceList += [PSCustomObject]@{
+                        app         = [string]$app.name
+                        currentOut  = $curOut
+                        currentMs   = [int]$curLatProp.Value
+                        bestOut     = [string]$bestLat.Name
+                        bestMs      = [int]$bestLat.Value
+                        thresholdMs = [int]$app.pingThresholdMs
+                    }
+                }
+            }
+        }
+    }
+    $usage.pingAdvice = $adviceList
+
+    Start-Sleep -Seconds 2
         } else {
             Write-RouterLog "sing-box.exe not found at $SingBoxExe" "ERROR" $BaseDir
         }
@@ -32,6 +66,21 @@ function Ensure-UiServer {
     }
 }
 
+function Get-ProxyDelayMs {
+    param(
+        [string]$OutboundId,
+        [int]$ApiPort = 9090,
+        [int]$TimeoutMs = 2000
+    )
+    if ([string]::IsNullOrWhiteSpace($OutboundId)) { return $null }
+    try {
+        $url = "http://127.0.0.1:$ApiPort/proxies/$OutboundId/delay?timeout=$TimeoutMs&url=http://cp.cloudflare.com/generate_204"
+        $res = Invoke-RestMethod -Method Get -Uri $url -TimeoutSec ([Math]::Ceiling($TimeoutMs / 1000.0) + 1)
+        if ($res -and $res.delay -gt 0) { return [int]$res.delay }
+    } catch {}
+    return $null
+}
+
 function Test-InterfaceInternet {
     param(
         [string]$OutboundId,
@@ -43,13 +92,8 @@ function Test-InterfaceInternet {
     )
     # Prefer sing-box's Clash API delay test so tun0 does not hijack the probe onto Wi-Fi
     if (-not [string]::IsNullOrWhiteSpace($OutboundId)) {
-        try {
-            $url = "http://127.0.0.1:$ApiPort/proxies/$OutboundId/delay?timeout=$TimeoutMs&url=http://cp.cloudflare.com/generate_204"
-            $res = Invoke-RestMethod -Method Get -Uri $url -TimeoutSec ([Math]::Ceiling($TimeoutMs / 1000.0) + 1)
-            if ($res -and $res.delay -gt 0) { return $true }
-        } catch {
-            return $false
-        }
+        $d = Get-ProxyDelayMs -OutboundId $OutboundId -ApiPort $ApiPort -TimeoutMs $TimeoutMs
+        return ($null -ne $d)
     }
 
     $ipObj = Get-NetIPAddress -InterfaceIndex $InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
@@ -129,7 +173,14 @@ function Test-DriverAdapter {
 
 function Load-UsageState {
     if (Test-Path $UsagePath) {
-        try { return (Get-Content -Raw -Path $UsagePath | ConvertFrom-Json) } catch {}
+        try {
+            $u = Get-Content -Raw -Path $UsagePath | ConvertFrom-Json
+            if (-not $u.byDriver) { $u | Add-Member -NotePropertyName "byDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.byAppDriver) { $u | Add-Member -NotePropertyName "byAppDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.latencies) { $u | Add-Member -NotePropertyName "latencies" -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.pingAdvice) { $u | Add-Member -NotePropertyName "pingAdvice" -NotePropertyValue @() -Force }
+            return $u
+        } catch {}
     }
     return [PSCustomObject]@{
         date            = (Get-Date -Format "yyyy-MM-dd")
@@ -141,11 +192,26 @@ function Load-UsageState {
         probeOk         = $false
         phoneConnected  = $false
         capReached      = $false
+        byDriver        = [PSCustomObject]@{}
+        byAppDriver     = [PSCustomObject]@{}
+        latencies       = [PSCustomObject]@{}
+        pingAdvice      = @()
     }
 }
 
 $script:connBytesMap = @{}
 $script:lastUsageSave = Get-Date
+
+function Add-CounterValue {
+    param($Container, [string]$Key, [int64]$Delta)
+    if ($Delta -le 0 -or [string]::IsNullOrWhiteSpace($Key)) { return }
+    $props = $Container.PSObject.Properties.Name
+    if ($props -contains $Key) {
+        $Container.$Key = [int64]$Container.$Key + $Delta
+    } else {
+        $Container | Add-Member -NotePropertyName $Key -NotePropertyValue $Delta -Force
+    }
+}
 
 function Update-UsageTracking {
     param(
@@ -160,6 +226,8 @@ function Update-UsageTracking {
     if ($Usage.date -ne $today) {
         $Usage.date = $today
         $Usage.dailyBytes = [int64]0
+        $Usage.byDriver = [PSCustomObject]@{}
+        $Usage.byAppDriver = [PSCustomObject]@{}
     }
     if ($Usage.month -ne $thisMonth) {
         $Usage.month = $thisMonth
@@ -167,7 +235,7 @@ function Update-UsageTracking {
     }
 
     $apiBase = "http://127.0.0.1:$($Settings.apiPort)"
-    $deltaTotal = [int64]0
+    $deltaSecondary = [int64]0
     $seenIds = @{}
 
     try {
@@ -175,25 +243,35 @@ function Update-UsageTracking {
         foreach ($c in $resp.connections) {
             $id = [string]$c.id
             $chains = @($c.chains)
-            $isSecondary = ($chains | Where-Object { $_ -and $_ -ne "wifi-out" -and $_ -ne "discord-route" }).Count -gt 0
-            if (-not $isSecondary) { continue }
+            $outbound = ($chains | Where-Object { $_ -and $_ -ne "discord-route" -and $_ -notlike "auto-*" } | Select-Object -First 1)
+            if (-not $outbound) { $outbound = "wifi-out" }
+
+            $proc = [string]$c.metadata.process
+            $path = [string]$c.metadata.processPath
+            $appName = if ($proc) { $proc } elseif ($path) { Split-Path $path -Leaf } else { "(system)" }
 
             $seenIds[$id] = $true
             $total = [int64]$c.upload + [int64]$c.download
             $prev = if ($script:connBytesMap.ContainsKey($id)) { [int64]$script:connBytesMap[$id] } else { [int64]0 }
-            if ($total -gt $prev) {
-                $deltaTotal += ($total - $prev)
-            }
+            $delta = if ($total -gt $prev) { $total - $prev } else { [int64]0 }
             $script:connBytesMap[$id] = $total
+
+            if ($delta -gt 0) {
+                Add-CounterValue -Container $Usage.byDriver -Key $outbound -Delta $delta
+                Add-CounterValue -Container $Usage.byAppDriver -Key "$appName|$outbound" -Delta $delta
+                if ($outbound -ne "wifi-out") {
+                    $deltaSecondary += $delta
+                }
+            }
         }
         foreach ($k in @($script:connBytesMap.Keys)) {
             if (-not $seenIds.ContainsKey($k)) { $script:connBytesMap.Remove($k) }
         }
     } catch {}
 
-    $Usage.dailyBytes = [int64]$Usage.dailyBytes + $deltaTotal
-    $Usage.monthlyBytes = [int64]$Usage.monthlyBytes + $deltaTotal
-    $Usage.rateBytesPerSec = [int64]($deltaTotal / 2)
+    $Usage.dailyBytes = [int64]$Usage.dailyBytes + $deltaSecondary
+    $Usage.monthlyBytes = [int64]$Usage.monthlyBytes + $deltaSecondary
+    $Usage.rateBytesPerSec = [int64]($deltaSecondary / 2)
     $Usage.activeRoute = $ActiveRoute
     $Usage.phoneConnected = $PhoneConnected
     $Usage.probeOk = $ProbeOk
@@ -205,8 +283,8 @@ function Update-UsageTracking {
     $Usage.capReached = $capHit
 
     $now = Get-Date
-    if ($deltaTotal -gt 0 -or (($now - $script:lastUsageSave).TotalSeconds -ge 8)) {
-        Write-Utf8NoBom -Path $UsagePath -Content ($Usage | ConvertTo-Json -Depth 4)
+    if ($deltaSecondary -gt 0 -or (($now - $script:lastUsageSave).TotalSeconds -ge 6)) {
+        Write-Utf8NoBom -Path $UsagePath -Content ($Usage | ConvertTo-Json -Depth 5)
         $script:lastUsageSave = $now
     }
     return $Usage
@@ -262,11 +340,27 @@ $usage = Load-UsageState
 $currentState = ""
 $probeFailCount = 0
 $perDriverState = @{}
+$lastLatencyCheck = [DateTime]::MinValue
 
 while ($true) {
     $settings = Get-RouterSettings -BaseDir $BaseDir
     Ensure-SingBox -Settings $settings
     Ensure-UiServer -Settings $settings
+
+    # Measure outbound latencies every ~6 seconds for Ping Guard & Advisor
+    $nowTs = Get-Date
+    if (($nowTs - $lastLatencyCheck).TotalSeconds -ge 6 -and (Get-Process -Name "sing-box" -ErrorAction SilentlyContinue)) {
+        $latMap = [PSCustomObject]@{}
+        $wDelay = Get-ProxyDelayMs -OutboundId "wifi-out" -ApiPort ([int]$settings.apiPort) -TimeoutMs 1800
+        if ($null -ne $wDelay) { $latMap | Add-Member -NotePropertyName "wifi-out" -NotePropertyValue $wDelay -Force }
+        foreach ($drv in $settings.drivers) {
+            if (-not $drv.enabled) { continue }
+            $dDelay = Get-ProxyDelayMs -OutboundId ([string]$drv.id) -ApiPort ([int]$settings.apiPort) -TimeoutMs 1800
+            if ($null -ne $dDelay) { $latMap | Add-Member -NotePropertyName ([string]$drv.id) -NotePropertyValue $dDelay -Force }
+        }
+        $usage.latencies = $latMap
+        $lastLatencyCheck = $nowTs
+    }
 
     $priMetric = if ($settings.primaryMetric) { [int]$settings.primaryMetric } else { 10 }
     $priIf = Get-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue
@@ -353,5 +447,39 @@ while ($true) {
             }
         }
     }
+    # Ping Guard Advisor (only when 2+ routes exist and app is in auto mode with pingThresholdMs > 0)
+    $adviceList = @()
+    $latProps = if ($usage.latencies) { $usage.latencies.PSObject.Properties } else { @() }
+    if ($latProps.Count -ge 2) {
+        $bestLat = ($latProps | Sort-Object Value | Select-Object -First 1)
+        foreach ($app in $settings.apps) {
+            if (-not $app.enabled -or [int]$app.pingThresholdMs -le 0) { continue }
+            $m = if ($app.mode) { [string]$app.mode } else { "auto" }
+            if ($m -ne "auto" -and $m -notlike "auto:*") { continue }
+            $curOut = if ($m -eq "auto") { $currentState } else { $perDriverState[$m.Substring(5)] }
+            if (-not $curOut) { $curOut = "wifi-out" }
+            $curLatProp = $latProps | Where-Object { $_.Name -eq $curOut } | Select-Object -First 1
+            if ($curLatProp -and $bestLat -and ($curLatProp.Value -gt [int]$app.pingThresholdMs) -and ($bestLat.Name -ne $curOut) -and (($curLatProp.Value - $bestLat.Value) -ge 30)) {
+                if ($app.pingAction -eq "auto-switch" -and $m -eq "auto") {
+                    try {
+                        Set-AutoRoute -SelectorTag "discord-route" -TargetOutbound $bestLat.Name -MatchMode "auto" -Settings $settings
+                        $currentState = $bestLat.Name
+                        Write-RouterLog "Ping Guard auto-switched $($app.name) -> $($bestLat.Name) ($($curLatProp.Value)ms > $($app.pingThresholdMs)ms; best=$($bestLat.Value)ms)" "WARN" $BaseDir
+                    } catch {}
+                } else {
+                    $adviceList += [PSCustomObject]@{
+                        app         = [string]$app.name
+                        currentOut  = $curOut
+                        currentMs   = [int]$curLatProp.Value
+                        bestOut     = [string]$bestLat.Name
+                        bestMs      = [int]$bestLat.Value
+                        thresholdMs = [int]$app.pingThresholdMs
+                    }
+                }
+            }
+        }
+    }
+    $usage.pingAdvice = $adviceList
+
     Start-Sleep -Seconds 2
 }
