@@ -49,6 +49,8 @@ namespace SplitRouterTray
         private Icon _greenIcon;
         private Icon _blueIcon;
         private Icon _amberIcon;
+        private string _lastNotifyKey = "";
+        private DateTime _lastNotifyAt = DateTime.MinValue;
 
         public TrayAppContext()
         {
@@ -58,12 +60,12 @@ namespace SplitRouterTray
             _amberIcon = CreateDotIcon(Color.FromArgb(245, 158, 11));
 
             _statusItem   = new ToolStripMenuItem("Route: checking...") { Enabled = false };
-            _usageItem    = new ToolStripMenuItem("Usage: 0.0 MB today | 0.0 MB month") { Enabled = false };
-            _autoPlugItem = new ToolStripMenuItem("Auto-Detect on Plug", null, (s, e) => ToggleAutoPlug());
+            _usageItem    = new ToolStripMenuItem("Split Usage: 0.0 MB today | 0.0 MB month") { Enabled = false };
+            _autoPlugItem = new ToolStripMenuItem("Auto-Switch Networks", null, (s, e) => ToggleAutoPlug());
 
-            _modeAuto  = new ToolStripMenuItem("Auto (Plug & Probe)", null, (s, e) => SetMode("auto"));
-            _modePhone = new ToolStripMenuItem("Force PhoneUSB", null, (s, e) => SetMode("phone-out"));
-            _modeWifi  = new ToolStripMenuItem("Force Wi-Fi", null, (s, e) => SetMode("wifi-out"));
+            _modeAuto  = new ToolStripMenuItem("Auto (Priority & Probe)", null, (s, e) => SetMode("auto"));
+            _modePhone = new ToolStripMenuItem("Force Split #1", null, (s, e) => SetMode("phone-out"));
+            _modeWifi  = new ToolStripMenuItem("Force Main Internet", null, (s, e) => SetMode("wifi-out"));
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(_statusItem);
@@ -88,6 +90,7 @@ namespace SplitRouterTray
                 Visible = true
             };
             _tray.DoubleClick += (s, e) => OpenDashboard();
+            _tray.BalloonTipClicked += (s, e) => OpenDashboard();
 
             _timer = new System.Windows.Forms.Timer { Interval = 2500 };
             _timer.Tick += (s, e) => RefreshState();
@@ -188,12 +191,48 @@ namespace SplitRouterTray
             _tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
 
             _statusItem.Text = string.Format("Route: {0} | Rate: {1:0.0} KB/s{2}", routeNow, rateKBs, capReached ? " [CAP]" : "");
-            _usageItem.Text  = string.Format("PhoneUSB: {0:0.0} MB today | {1:0.0} MB month", dailyMB, monthlyMB);
+            _usageItem.Text  = string.Format("Split Usage: {0:0.0} MB today | {1:0.0} MB month", dailyMB, monthlyMB);
 
             _autoPlugItem.Checked = autoSwitch;
             _modeAuto.Checked     = manualRoute == "auto";
             _modePhone.Checked    = manualRoute == "phone-out";
             _modeWifi.Checked     = manualRoute == "wifi-out";
+
+            // Native Windows notifications for Ping Advisor and Data Cap alerts
+            if (usage != null && (DateTime.UtcNow - _lastNotifyAt).TotalMinutes >= 3)
+            {
+                var pingList = usage.ContainsKey("pingAdvice") ? usage["pingAdvice"] as System.Collections.ArrayList : null;
+                var capList  = usage.ContainsKey("capAlerts")  ? usage["capAlerts"]  as System.Collections.ArrayList : null;
+                if (capList != null && capList.Count > 0)
+                {
+                    var first = capList[0] as Dictionary<string, object>;
+                    string key = "cap:" + (first != null && first.ContainsKey("id") ? Convert.ToString(first["id"]) : "1");
+                    if (key != _lastNotifyKey)
+                    {
+                        _lastNotifyKey = key;
+                        _lastNotifyAt = DateTime.UtcNow;
+                        _tray.ShowBalloonTip(5000, "AppRoute — Data Limit Reached", "A metered data limit was reached. Click to open dashboard.", ToolTipIcon.Warning);
+                    }
+                }
+                else if (pingList != null && pingList.Count > 0)
+                {
+                    var first = pingList[0] as Dictionary<string, object>;
+                    if (first != null)
+                    {
+                        string app = first.ContainsKey("app") ? Convert.ToString(first["app"]) : "App";
+                        string best = first.ContainsKey("bestOut") ? Convert.ToString(first["bestOut"]) : "other";
+                        string bestMs = first.ContainsKey("bestMs") ? Convert.ToString(first["bestMs"]) : "?";
+                        string curMs = first.ContainsKey("currentMs") ? Convert.ToString(first["currentMs"]) : "?";
+                        string key = "ping:" + app + ":" + best;
+                        if (key != _lastNotifyKey)
+                        {
+                            _lastNotifyKey = key;
+                            _lastNotifyAt = DateTime.UtcNow;
+                            _tray.ShowBalloonTip(5000, "AppRoute — Better Ping Available", string.Format("{0} is {1} ms ({2} is {3} ms). Click to switch.", app, curMs, best, bestMs), ToolTipIcon.Info);
+                        }
+                    }
+                }
+            }
         }
 
         private void ToggleAutoPlug()

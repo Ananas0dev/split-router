@@ -1,16 +1,16 @@
 # <img src="assets/logo.svg" width="32" align="absmiddle" alt="AppRoute logo" /> AppRoute
 
-Send specific Windows apps (Discord, OBS, etc.) through phone USB tethering or a second adapter while keeping everything else on Wi-Fi or LAN.
+Route specific Windows apps (Discord, OBS, games, browsers) through any secondary network adapter (Ethernet, USB-to-LAN, hotspot, VPN adapter, or phone tethering) while keeping everything else on your main connection.
 
 ![AppRoute Dashboard](assets/dashboard.png)
 
 ## What it does
 
-- Routes chosen `.exe` apps over a second network using `sing-box` (`gvisor` TUN) with no Electron or Node.js.
-- Auto-switches when you plug in your phone (optional — toggle **Auto-Plug** off anytime for manual control).
-- Checks real internet on the phone (`1.1.1.1:443`) before switching so dead tethering won't break your call.
-- Tracks per-app and per-network data usage (`Today`, `7 Days`, `Month`, `Year`, `All Time`) with optional data caps.
-- Includes a Web UI (`http://127.0.0.1:9091/`) and a Windows tray icon (`SplitRouterTray.exe`).
+- Uses `sing-box` (`gvisor` TUN) with DNS hijacking — no Electron or Node.js.
+- Supports multiple split networks in priority order (`#1, #2...`) with toggleable **Auto-Switch** or manual switching.
+- Checks real internet reachability (`1.1.1.1:443`) on each split adapter before routing to it.
+- Tracks per-app and per-network usage (`Today`, `7 Days`, `Month`, `Year`, `All Time`) with metered data caps.
+- Includes a Web UI (`http://127.0.0.1:9091/`) and a native Windows tray icon (`SplitRouterTray.exe`) with Windows notifications.
 
 ## Install (Windows 10/11)
 

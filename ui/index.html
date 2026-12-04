@@ -485,7 +485,7 @@
 
         <div class="seg-group" id="routeModeGroup" role="group" aria-label="Global Route Mode" title="Choose whether Auto apps follow plug detection or force a specific network"></div>
 
-        <button type="button" class="btn secondary" id="autoPlugBtn" title="When ON, plugging in your phone automatically switches Auto apps to it">Auto-Plug: ON</button>
+        <button type="button" class="btn secondary" id="autoPlugBtn" title="When ON, automatically switches Auto apps to the highest-priority connected split network">Auto-Switch: ON</button>
         <button type="button" class="btn secondary" id="themeToggleBtn" title="Switch between Dark and Light appearance">Light</button>
       </div>
     </header>
@@ -631,8 +631,12 @@
 
     <!-- TAB 3: App Rules -->
     <section role="tabpanel" id="panel-apps" aria-labelledby="tab-apps" hidden>
-      <div class="hint-banner">
-        <strong>How App Rules work:</strong> Every app uses your <strong>Main Internet</strong> automatically unless listed below. Pick a <strong>Target Network</strong> (like <em>Phone USB</em>) and choose whether it should <strong>Fall back to Main Internet</strong> or <strong>Block Traffic</strong> if unplugged.
+      <div class="hint-banner" id="hint-apps" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <span>Apps not listed here use your <strong>Main Internet</strong>. Pick a target network and whether to fall back or block if it's unplugged.</span>
+        <div class="row" style="flex-shrink:0">
+          <button type="button" class="icon-btn" onclick="dismissHint('apps', true)">Don't show again</button>
+          <button type="button" class="icon-btn" onclick="dismissHint('apps', false)" title="Hide for now">×</button>
+        </div>
       </div>
 
       <div class="panel">
@@ -676,6 +680,13 @@
 
     <!-- TAB 4: Networks & Priority -->
     <section role="tabpanel" id="panel-drivers" aria-labelledby="tab-drivers" hidden>
+      <div class="hint-banner" id="hint-drivers" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <span><strong>Main Internet</strong> is your PC's default. <strong>Split Networks</strong> are tried in `#1, #2` order for apps set to <em>Any Split Network</em>.</span>
+        <div class="row" style="flex-shrink:0">
+          <button type="button" class="icon-btn" onclick="dismissHint('drivers', true)">Don't show again</button>
+          <button type="button" class="icon-btn" onclick="dismissHint('drivers', false)" title="Hide for now">×</button>
+        </div>
+      </div>
       <div class="panel">
         <div class="toolbar">
           <strong>Main Internet</strong>
@@ -931,7 +942,7 @@
 
       const autoPlugBtn = document.getElementById('autoPlugBtn');
       const autoOn = settings.autoSwitch !== false;
-      autoPlugBtn.textContent = autoOn ? 'Auto-Plug: ON' : 'Auto-Plug: OFF';
+      autoPlugBtn.textContent = autoOn ? 'Auto-Switch: ON' : 'Auto-Switch: OFF';
       autoPlugBtn.className = autoOn ? 'btn' : 'btn secondary';
 
       // Add-App Target Network selector
@@ -1376,7 +1387,7 @@
           <div class="grid-2">
             <div class="field">
               <label>Display Name</label>
-              <input type="text" value="${d.label || ''}" oninput="updateDriver(${i},'label',this.value)" placeholder="e.g. Phone USB" />
+              <input type="text" value="${d.label || ''}" oninput="updateDriver(${i},'label',this.value)" placeholder="e.g. Second LAN" />
             </div>
             <div class="field">
               <label>Windows Adapter</label>
@@ -1485,24 +1496,28 @@
         renderApps(s.settings.apps || [], s.settings);
         if (state.activeTab === 'usage') renderUsageAndCaps(s, false);
 
-        // Banners
+        // Banners (with dismiss support)
         const pingBanner = document.getElementById('pingAdvisorBanner');
         const advice = s.usage?.pingAdvice || [];
-        if (advice.length > 0) {
+        if (advice.length > 0 && Date.now() > (state.pingDismissUntil || 0)) {
           const a = advice[0];
           pingBanner.style.display = 'flex';
           pingBanner.style.alignItems = 'center';
           pingBanner.style.justifyContent = 'space-between';
-          pingBanner.innerHTML = `<div><strong>Ping Advisor:</strong> <code>${a.app}</code> is at <strong>${a.currentMs} ms</strong> on ${netLabel(a.currentOut, s.settings)}, while <strong>${netLabel(a.bestOut, s.settings)}</strong> is <strong>${a.bestMs} ms</strong>.</div><button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch Now</button>`;
+          pingBanner.style.gap = '10px';
+          pingBanner.innerHTML = `<div><strong>Ping Advisor:</strong> <code>${a.app}</code> is <strong>${a.currentMs} ms</strong> on ${netLabel(a.currentOut, s.settings)} (${netLabel(a.bestOut, s.settings)} is <strong>${a.bestMs} ms</strong>).</div><div class="row"><button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch Now</button><button class="icon-btn" onclick="dismissBanner('ping')" title="Dismiss for 10 min">×</button></div>`;
         } else {
           pingBanner.style.display = 'none';
         }
 
         const capBanner = document.getElementById('capAlertBanner');
         const alerts = s.usage?.capAlerts || [];
-        if (alerts.length > 0) {
-          capBanner.style.display = 'block';
-          capBanner.innerHTML = `<strong>Metered Limit Reached:</strong> ` + alerts.map(x => `${x.app || netLabel(x.driver, s.settings)} (${fmtBytes(x.used)} / ${fmtBytes(x.limit)})`).join(' · ');
+        if (alerts.length > 0 && Date.now() > (state.capDismissUntil || 0)) {
+          capBanner.style.display = 'flex';
+          capBanner.style.alignItems = 'center';
+          capBanner.style.justifyContent = 'space-between';
+          capBanner.style.gap = '10px';
+          capBanner.innerHTML = `<div><strong>Data Limit Reached:</strong> ` + alerts.map(x => `${x.app || netLabel(x.driver, s.settings)} (${fmtBytes(x.used)} / ${fmtBytes(x.limit)})`).join(' · ') + `</div><button class="icon-btn" onclick="dismissBanner('cap')" title="Dismiss for 10 min">×</button>`;
         } else {
           capBanner.style.display = 'none';
         }
@@ -1642,9 +1657,31 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ autoSwitch: !cur })
       });
-      toast(`Auto-Plug ${!cur ? 'enabled' : 'paused (manual mode)'}`);
+      toast(`Auto-Switch ${!cur ? 'enabled' : 'paused (manual mode)'}`);
       loadStatus();
     });
+
+    window.dismissHint = (key, forever) => {
+      const el = document.getElementById(`hint-${key}`);
+      if (el) el.style.display = 'none';
+      if (forever) localStorage.setItem(`approute-hide-hint-${key}`, '1');
+    };
+    ['apps', 'drivers'].forEach(k => {
+      if (localStorage.getItem(`approute-hide-hint-${k}`) === '1') {
+        const el = document.getElementById(`hint-${k}`);
+        if (el) el.style.display = 'none';
+      }
+    });
+    window.dismissBanner = (kind) => {
+      const tenMin = Date.now() + 600000;
+      if (kind === 'ping') {
+        state.pingDismissUntil = tenMin;
+        document.getElementById('pingAdvisorBanner').style.display = 'none';
+      } else {
+        state.capDismissUntil = tenMin;
+        document.getElementById('capAlertBanner').style.display = 'none';
+      }
+    };
 
     const themeBtn = document.getElementById('themeToggleBtn');
     function applyTheme(t) {
