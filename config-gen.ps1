@@ -55,6 +55,22 @@ function Get-RouterSettings {
     if ($null -eq $s.DailyCapMB)     { $s | Add-Member -NotePropertyName "DailyCapMB"     -NotePropertyValue 0        -Force }
     if ($null -eq $s.MonthlyCapMB)   { $s | Add-Member -NotePropertyName "MonthlyCapMB"   -NotePropertyValue 0        -Force }
     if ($null -eq $s.dataCaps)       { $s | Add-Member -NotePropertyName "dataCaps"       -NotePropertyValue @()      -Force }
+    if ($null -eq $s.planBudget) {
+        $s | Add-Member -NotePropertyName "planBudget" -NotePropertyValue ([PSCustomObject]@{
+            enabled            = $false
+            driver             = "phone-out"
+            totalPlanGB        = 100
+            planDays           = 30
+            currentDay         = 1
+            remainingGB        = 100
+            softBufferPct      = 15
+            hardDailyLimitGB   = 0
+            hardWeeklyLimitGB  = 0
+            hardMonthlyLimitGB = 0
+            onHardLimit        = "fallback"
+            lastSyncDate       = (Get-Date -Format "yyyy-MM-dd")
+        }) -Force
+    }
     if (-not $s.probeHost)           { $s | Add-Member -NotePropertyName "probeHost"      -NotePropertyValue "1.1.1.1" -Force }
     if (-not $s.probePort)           { $s | Add-Member -NotePropertyName "probePort"      -NotePropertyValue 443      -Force }
     if (-not $s.probeTimeoutMs)      { $s | Add-Member -NotePropertyName "probeTimeoutMs" -NotePropertyValue 1500     -Force }

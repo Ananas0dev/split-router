@@ -578,6 +578,55 @@
         </div>
       </div>
 
+      <!-- ISP Plan Budgeter -->
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <strong>ISP Plan Budget</strong>
+            <span class="badge wifi" id="planPaceBadge" style="margin-left:8px">Off</span>
+            <div style="font-size:0.82rem;color:var(--muted)">Divide your ISP plan across days/weeks with a soft overage buffer and a hard stop limit.</div>
+          </div>
+          <label class="row" style="font-size:0.85rem;font-weight:600">
+            <input type="checkbox" id="planEnabled" />
+            Enable Plan Budget
+          </label>
+        </div>
+
+        <form id="planForm">
+          <div class="grid-2" style="margin-bottom:10px">
+            <div class="row" style="gap:10px">
+              <div class="field" style="flex:1;min-width:130px"><label>Network</label><select id="planDriver"></select></div>
+              <div class="field" style="width:95px"><label>Total (GB)</label><input type="number" id="planTotalGB" min="1" step="any" value="100" /></div>
+              <div class="field" style="width:90px"><label>Cycle (Days)</label><input type="number" id="planDays" min="1" max="365" value="30" /></div>
+            </div>
+            <div class="row" style="gap:10px">
+              <div class="field" style="width:90px"><label>Current Day</label><input type="number" id="planCurrentDay" min="1" max="365" value="1" title="What day of your billing cycle you are on today" /></div>
+              <div class="field" style="width:110px"><label>Left (GB)</label><input type="number" id="planRemainingGB" min="0" step="any" value="100" title="How many GB remain in your plan right now" /></div>
+              <div class="field" style="width:95px"><label>Buffer (%)</label><input type="number" id="planBufferPct" min="0" max="200" value="15" title="Soft overage buffer allowed above ideal daily/weekly share" /></div>
+            </div>
+          </div>
+          <details class="adv" style="margin-bottom:12px">
+            <summary>Hard Stop Limits (0 = auto from daily/weekly share + buffer %)</summary>
+            <div class="row" style="margin-top:8px;gap:10px">
+              <div class="field" style="width:120px"><label>Hard Daily (GB)</label><input type="number" id="planHardDaily" min="0" step="any" value="0" /></div>
+              <div class="field" style="width:120px"><label>Hard Weekly (GB)</label><input type="number" id="planHardWeekly" min="0" step="any" value="0" /></div>
+              <div class="field" style="width:120px"><label>Hard Month (GB)</label><input type="number" id="planHardMonthly" min="0" step="any" value="0" /></div>
+              <div class="field" style="min-width:160px">
+                <label>When Hard Limit Hit</label>
+                <select id="planOnHard">
+                  <option value="fallback">Switch to Main Internet</option>
+                  <option value="notify">Notify Only</option>
+                </select>
+              </div>
+            </div>
+          </details>
+          <div class="row" style="justify-content:space-between">
+            <div id="planSummaryStrip" class="mono" style="font-size:0.82rem;color:var(--muted)">Save to calculate daily &amp; weekly budgets.</div>
+            <button type="submit" class="btn">Save Plan</button>
+          </div>
+        </form>
+      </div>
+
       <!-- Metered Data Limits -->
       <div class="panel">
         <div class="toolbar">
@@ -975,13 +1024,17 @@
       }
 
       const capDrv = document.getElementById('capDriver');
-      if (document.activeElement !== capDrv) {
-        const cur = capDrv.value;
-        capDrv.innerHTML = [
-          ...drivers.map(d => `<option value="${d.id}">${d.label || d.id}</option>`),
-          `<option value="wifi-out">Main (${settings.primaryInterface})</option>`
-        ].join('');
-        if (cur) capDrv.value = cur;
+      const planDrv = document.getElementById('planDriver');
+      const drvListHtml = [
+        ...drivers.map(d => `<option value="${d.id}">${d.label || d.id}</option>`),
+        `<option value="wifi-out">Main (${settings.primaryInterface})</option>`
+      ].join('');
+      for (const el of [capDrv, planDrv]) {
+        if (el && document.activeElement !== el) {
+          const cur = el.value;
+          el.innerHTML = drvListHtml;
+          if (cur) el.value = cur;
+        }
       }
     }
 
@@ -1178,7 +1231,60 @@
             </tr>`;
         }).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">No metered data limits set</td></tr>';
       }
+
+      // 4. ISP Plan Budget Summary & Inputs
+      const pb = settings.planBudget;
+      const ps = u.planStatus;
+      const paceBadge = document.getElementById('planPaceBadge');
+      const strip = document.getElementById('planSummaryStrip');
+      if (pb && !document.getElementById('planForm').contains(document.activeElement)) {
+        document.getElementById('planEnabled').checked = Boolean(pb.enabled);
+        document.getElementById('planDriver').value = pb.driver || 'phone-out';
+        document.getElementById('planTotalGB').value = pb.totalPlanGB ?? 100;
+        document.getElementById('planDays').value = pb.planDays ?? 30;
+        document.getElementById('planCurrentDay').value = pb.currentDay ?? 1;
+        document.getElementById('planRemainingGB').value = Number(pb.remainingGB ?? 100).toFixed(2);
+        document.getElementById('planBufferPct').value = pb.softBufferPct ?? 15;
+        document.getElementById('planHardDaily').value = pb.hardDailyLimitGB ?? 0;
+        document.getElementById('planHardWeekly').value = pb.hardWeeklyLimitGB ?? 0;
+        document.getElementById('planHardMonthly').value = pb.hardMonthlyLimitGB ?? 0;
+        document.getElementById('planOnHard').value = pb.onHardLimit || 'fallback';
+      }
+      if (ps && ps.enabled) {
+        paceBadge.textContent = ps.pace === 'hard' ? 'Hard Limit Hit' : (ps.pace === 'soft' ? 'In Soft Buffer' : 'On Pace');
+        paceBadge.className = 'badge ' + (ps.pace === 'hard' ? 'danger' : (ps.pace === 'soft' ? 'warn' : 'wifi'));
+        strip.innerHTML = `Day ${ps.currentDay}/${ps.planDays} (${ps.daysLeft}d left) · Daily: <strong>${fmtBytes(ps.usedTodayBytes)} / ${fmtBytes(ps.dailyShareBytes)}</strong> (Hard ${fmtBytes(ps.dailyHardBytes)}) · Weekly: <strong>${fmtBytes(ps.usedWeekBytes)} / ${fmtBytes(ps.weeklyShareBytes)}</strong> (Hard ${fmtBytes(ps.weeklyHardBytes)})`;
+      } else {
+        paceBadge.textContent = pb?.enabled ? 'Waiting...' : 'Off';
+        paceBadge.className = 'badge warn';
+        strip.textContent = 'Enable Plan Budget and click Save Plan to track daily/weekly allowances.';
+      }
     }
+
+    document.getElementById('planForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        enabled: document.getElementById('planEnabled').checked,
+        driver: document.getElementById('planDriver').value,
+        totalPlanGB: Number(document.getElementById('planTotalGB').value) || 100,
+        planDays: Number(document.getElementById('planDays').value) || 30,
+        currentDay: Number(document.getElementById('planCurrentDay').value) || 1,
+        remainingGB: Number(document.getElementById('planRemainingGB').value) || 0,
+        softBufferPct: Number(document.getElementById('planBufferPct').value) || 0,
+        hardDailyLimitGB: Number(document.getElementById('planHardDaily').value) || 0,
+        hardWeeklyLimitGB: Number(document.getElementById('planHardWeekly').value) || 0,
+        hardMonthlyLimitGB: Number(document.getElementById('planHardMonthly').value) || 0,
+        onHardLimit: document.getElementById('planOnHard').value
+      };
+      await api('/api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      toast('ISP Plan Budget saved');
+      await loadStatus();
+      renderUsageAndCaps(state.status, true);
+    });
 
     // Metered Cap Form
     document.getElementById('capScope').addEventListener('change', e => {

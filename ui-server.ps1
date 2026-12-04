@@ -244,6 +244,28 @@ try {
                 continue
             }
 
+            if ($method -eq "POST" -and $path -eq "/api/plan") {
+                $body = Read-JsonBody $req
+                $settings.planBudget = [PSCustomObject]@{
+                    enabled            = [bool]$body.enabled
+                    driver             = [string]$body.driver
+                    totalPlanGB        = [double]$body.totalPlanGB
+                    planDays           = [int]$body.planDays
+                    currentDay         = [int]$body.currentDay
+                    remainingGB        = [double]$body.remainingGB
+                    softBufferPct      = [double]$body.softBufferPct
+                    hardDailyLimitGB   = [double]$body.hardDailyLimitGB
+                    hardWeeklyLimitGB  = [double]$body.hardWeeklyLimitGB
+                    hardMonthlyLimitGB = [double]$body.hardMonthlyLimitGB
+                    onHardLimit        = [string]$body.onHardLimit
+                    lastSyncDate       = (Get-Date -Format "yyyy-MM-dd")
+                }
+                Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                Write-RouterLog "Updated ISP Plan Budget: $($body.remainingGB)GB left, Day $($body.currentDay)/$($body.planDays) on $($body.driver)" "INFO" $BaseDir
+                Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                continue
+            }
+
             if ($method -eq "POST" -and $path -eq "/api/drivers") {
                 $body = Read-JsonBody $req
                 if ($body.primaryInterface) { $settings.primaryInterface = [string]$body.primaryInterface }

@@ -232,6 +232,7 @@ function Load-UsageState {
             }
             if (-not $u.ratesByDriver) { $u | Add-Member -NotePropertyName "ratesByDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
             if (-not $u.capAlerts)     { $u | Add-Member -NotePropertyName "capAlerts"     -NotePropertyValue @() -Force }
+            if (-not $u.planStatus)    { $u | Add-Member -NotePropertyName "planStatus"    -NotePropertyValue $null -Force }
             if (-not $u.latencies)     { $u | Add-Member -NotePropertyName "latencies"     -NotePropertyValue ([PSCustomObject]@{}) -Force }
             if (-not $u.pingAdvice)    { $u | Add-Member -NotePropertyName "pingAdvice"    -NotePropertyValue @() -Force }
             return $u
@@ -253,6 +254,7 @@ function Load-UsageState {
         allTime         = [PSCustomObject]@{}
         ratesByDriver   = [PSCustomObject]@{}
         capAlerts       = @()
+        planStatus      = $null
         latencies       = [PSCustomObject]@{}
         pingAdvice      = @()
     }
@@ -261,6 +263,7 @@ function Load-UsageState {
 $script:connBytesMap = @{}
 $script:connDownUpMap = @{}
 $script:lastUsageSave = Get-Date
+$script:lastPlanSync = Get-Date
 $script:lastActiveCapsSig = ""
 
 function Add-CounterValue {
@@ -463,6 +466,97 @@ function Update-UsageTracking {
     }
     $Usage.capReached = $capHit
     $Usage.capAlerts = $alerts
+
+    # Evaluate ISP Plan Budget (Daily / Weekly / Monthly division + soft buffer + hard limit)
+    $pb = $Settings.planBudget
+    if ($pb -and $pb.enabled) {
+        $pDrv = [string]$pb.driver
+        $drvDelta = [int64]$drvDown[$pDrv] + [int64]$drvUp[$pDrv]
+        $needSettingsSave = $false
+
+        if ($pb.lastSyncDate -and $pb.lastSyncDate -ne $today) {
+            try {
+                $daysElapsed = [Math]::Max(1, ([DateTime]::ParseExact($today, "yyyy-MM-dd", $null) - [DateTime]::ParseExact([string]$pb.lastSyncDate, "yyyy-MM-dd", $null)).Days)
+                $pb.currentDay = [Math]::Min([int]$pb.planDays, [int]$pb.currentDay + $daysElapsed)
+                $pb.lastSyncDate = $today
+                $needSettingsSave = $true
+            } catch {}
+        }
+
+        if ($drvDelta -gt 0) {
+            $pb.remainingGB = [Math]::Max(0, [Math]::Round(([double]$pb.remainingGB - ($drvDelta / 1GB)), 6))
+            if (((Get-Date) - $script:lastPlanSync).TotalSeconds -ge 30) {
+                $needSettingsSave = $true
+            }
+        }
+        if ($needSettingsSave) {
+            Save-RouterSettings -Settings $Settings -BaseDir $BaseDir
+            $script:lastPlanSync = Get-Date
+        }
+
+        $daysLeft = [Math]::Max(1, [int]$pb.planDays - [int]$pb.currentDay + 1)
+        $usedToday = Get-PeriodBytes -Usage $Usage -Period "day" -MatchDriver $pDrv
+        $usedWeek  = Get-PeriodBytes -Usage $Usage -Period "week" -MatchDriver $pDrv
+        $usedMonth = Get-PeriodBytes -Usage $Usage -Period "month" -MatchDriver $pDrv
+
+        $remBytes = [double]$pb.remainingGB * 1GB
+        $startOfDayBytes = $remBytes + $usedToday
+        $dailyShare = $startOfDayBytes / $daysLeft
+        $weeklyShare = $dailyShare * [Math]::Min(7, $daysLeft)
+        $softMult = 1.0 + ([double]$pb.softBufferPct / 100.0)
+
+        $dailySoft  = [int64]($dailyShare * $softMult)
+        $weeklySoft = [int64]($weeklyShare * $softMult)
+        $dailyHard  = if ([double]$pb.hardDailyLimitGB -gt 0)   { [int64]([double]$pb.hardDailyLimitGB * 1GB) }   else { $dailySoft }
+        $weeklyHard = if ([double]$pb.hardWeeklyLimitGB -gt 0)  { [int64]([double]$pb.hardWeeklyLimitGB * 1GB) }  else { $weeklySoft }
+        $monthHard  = if ([double]$pb.hardMonthlyLimitGB -gt 0) { [int64]([double]$pb.hardMonthlyLimitGB * 1GB) } else { [int64]0 }
+
+        $hardHit = ($remBytes -le 0) -or
+                   ($dailyHard -gt 0 -and $usedToday -ge $dailyHard) -or
+                   ($weeklyHard -gt 0 -and $usedWeek -ge $weeklyHard) -or
+                   ($monthHard -gt 0 -and $usedMonth -ge $monthHard)
+        $softHit = ($usedToday -ge $dailyShare) -or ($usedWeek -ge $weeklyShare)
+        $pace = if ($hardHit) { "hard" } elseif ($softHit) { "soft" } else { "ok" }
+
+        if ($hardHit) {
+            if ($pb.onHardLimit -eq "fallback") {
+                $cappedDrvs[$pDrv] = $true
+                if ($pDrv -eq "phone-out") { $Usage.capReached = $true }
+            }
+            $alerts += [PSCustomObject]@{
+                id      = "plan-hard"
+                scope   = "driver"
+                app     = ""
+                driver  = $pDrv
+                period  = "plan"
+                onLimit = [string]$pb.onHardLimit
+                used    = $usedToday
+                limit   = $dailyHard
+            }
+            $Usage.capAlerts = $alerts
+        }
+
+        $Usage.planStatus = [PSCustomObject]@{
+            enabled          = $true
+            driver           = $pDrv
+            currentDay       = [int]$pb.currentDay
+            planDays         = [int]$pb.planDays
+            daysLeft         = $daysLeft
+            remainingBytes   = [int64]$remBytes
+            usedTodayBytes   = [int64]$usedToday
+            usedWeekBytes    = [int64]$usedWeek
+            usedMonthBytes   = [int64]$usedMonth
+            dailyShareBytes  = [int64]$dailyShare
+            weeklyShareBytes = [int64]$weeklyShare
+            dailyHardBytes   = [int64]$dailyHard
+            weeklyHardBytes  = [int64]$weeklyHard
+            monthHardBytes   = [int64]$monthHard
+            pace             = $pace
+        }
+    } else {
+        $Usage.planStatus = $null
+    }
+
     $script:cappedDriversMap = $cappedDrvs
 
     $sig = "B:" + (($blockedApps | Sort-Object -Unique) -join ",") + "|F:" + (($fallbackApps | Sort-Object -Unique) -join ",")

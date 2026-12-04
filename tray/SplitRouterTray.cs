@@ -79,6 +79,7 @@ namespace SplitRouterTray
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open Web Dashboard", null, (s, e) => OpenDashboard());
             menu.Items.Add("Open Logs / Config Folder", null, (s, e) => Process.Start("explorer.exe", _baseDir));
+            menu.Items.Add("Test Windows Notification", null, (s, e) => _tray.ShowBalloonTip(4000, "AppRoute", "Windows notifications are working.", ToolTipIcon.Info));
             menu.Items.Add("Restart Routing Engine", null, (s, e) => RestartEngine());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit Tray", null, (s, e) => ExitThread());
@@ -204,6 +205,7 @@ namespace SplitRouterTray
             {
                 var pingList = usage.ContainsKey("pingAdvice") ? usage["pingAdvice"] as System.Collections.ArrayList : null;
                 var capList  = usage.ContainsKey("capAlerts")  ? usage["capAlerts"]  as System.Collections.ArrayList : null;
+                var planObj  = usage.ContainsKey("planStatus") ? usage["planStatus"] as Dictionary<string, object> : null;
                 if (capList != null && capList.Count > 0)
                 {
                     var first = capList[0] as Dictionary<string, object>;
@@ -213,6 +215,16 @@ namespace SplitRouterTray
                         _lastNotifyKey = key;
                         _lastNotifyAt = DateTime.UtcNow;
                         _tray.ShowBalloonTip(5000, "AppRoute — Data Limit Reached", "A metered data limit was reached. Click to open dashboard.", ToolTipIcon.Warning);
+                    }
+                }
+                else if (planObj != null && planObj.ContainsKey("pace") && Convert.ToString(planObj["pace"]) == "soft")
+                {
+                    string key = "plan-soft:" + DateTime.Now.ToString("yyyy-MM-dd");
+                    if (key != _lastNotifyKey)
+                    {
+                        _lastNotifyKey = key;
+                        _lastNotifyAt = DateTime.UtcNow;
+                        _tray.ShowBalloonTip(5000, "AppRoute — ISP Plan Soft Buffer", "You passed your ideal daily/weekly share and are using your soft buffer.", ToolTipIcon.Warning);
                     }
                 }
                 else if (pingList != null && pingList.Count > 0)
