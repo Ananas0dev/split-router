@@ -2,15 +2,19 @@
 
 Route specific Windows apps (Discord, OBS, games, browsers) through any secondary network adapter (Ethernet, USB-to-LAN, hotspot, VPN adapter, or phone tethering) while keeping everything else on your main connection.
 
-![AppRoute Dashboard](assets/dashboard.png)
+![AppRoute Connections](assets/dashboard.png)
 
 ## What it does
 
-- Uses `sing-box` (`gvisor` TUN) with DNS hijacking — no Electron or Node.js.
-- Supports multiple split networks in priority order (`#1, #2...`) with toggleable **Auto-Switch** or manual switching.
-- Checks real internet reachability (`1.1.1.1:443`) on each split adapter before routing to it.
-- Tracks per-app and per-network usage (`Today`, `7 Days`, `Month`, `Year`, `All Time`) with metered data caps.
-- Includes a Web UI (`http://127.0.0.1:9091/`) and a native Windows tray icon (`SplitRouterTray.exe`) with Windows notifications.
+- **Per-app split routing:** Uses `sing-box` (`gvisor` TUN) with DNS hijacking and no Electron or Node.js overhead.
+- **Multi-network priority & failover:** Add multiple secondary adapters in `#1, #2` priority order, with toggleable **Auto-Switch** or manual pinning.
+- **Per-app fallback or strict lock:** Choose whether an app falls back to your main internet or blocks traffic when its target adapter disconnects.
+- **Live reachability & Ping Guard:** Verifies real internet (`1.1.1.1:443`) on each adapter before switching, and warns or switches when latency spikes above your threshold.
+- **Usage charts & metered limits:** Tracks per-app and per-network usage (`Today`, `7 Days`, `Month`, `Year`, `All Time`) with optional daily/weekly/monthly data caps (per network, per app, or per app on a specific network).
+- **Web UI & native tray:** Manage everything at `http://127.0.0.1:9091/` (Dark/Light mode) or from the `SplitRouterTray.exe` system tray icon with Windows notifications.
+- **Clean uninstall:** Backs up Windows adapter metrics, IPv6 bindings, and policies to `windows-undo.json` and restores them on uninstall.
+
+![AppRoute Usage & Limits](assets/usage.png)
 
 ## Install (Windows 10/11)
 
