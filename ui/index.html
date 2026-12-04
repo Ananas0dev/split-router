@@ -676,26 +676,19 @@
 
     <!-- TAB 4: Networks & Priority -->
     <section role="tabpanel" id="panel-drivers" aria-labelledby="tab-drivers" hidden>
-      <div class="hint-banner">
-        <strong>Main Internet vs. Split Networks:</strong> Windows keeps your <strong>Main Internet</strong> as the default connection for your PC. <strong>Split Networks</strong> (like Phone USB tethering or a second LAN) are ordered `#1, #2...` — apps set to <em>Any Split Network</em> automatically pick the highest-priority connected one, and Windows metrics are assigned automatically so they never conflict.
-      </div>
-
       <div class="panel">
         <div class="toolbar">
-          <div>
-            <strong>1. Main Internet (Default for PC)</strong>
-            <div style="font-size:0.82rem;color:var(--muted)">Used by browsers, games, and all unlisted apps.</div>
-          </div>
+          <strong>Main Internet</strong>
           <button class="btn secondary" id="refreshAdaptersBtn" title="Re-scan Windows network adapters">Refresh Adapters</button>
         </div>
         <div class="row">
-          <select id="primarySelect" title="Select your normal Wi-Fi or Ethernet adapter" style="min-width:280px"></select>
+          <select id="primarySelect" title="Select your default Wi-Fi or Ethernet adapter" style="min-width:280px"></select>
           <input type="text" id="primaryInterface" placeholder="Custom adapter name" style="display:none;min-width:180px" />
         </div>
         <details class="adv">
-          <summary>Advanced Main Metric</summary>
+          <summary>Windows Metric (Advanced)</summary>
           <div class="row" style="margin-top:8px">
-            <label for="primaryMetric">Windows IPv4 Metric:</label>
+            <label for="primaryMetric">IPv4 Metric:</label>
             <input type="number" id="primaryMetric" min="1" max="9999" value="10" style="width:90px" />
           </div>
         </details>
@@ -703,13 +696,10 @@
 
       <div class="panel">
         <div class="toolbar">
-          <div>
-            <strong>2. Split / Tethering Networks (Priority Order)</strong>
-            <div style="font-size:0.82rem;color:var(--muted)">Use <code>↑</code> / <code>↓</code> to set which network Auto apps prefer first when multiple are plugged in.</div>
-          </div>
+          <strong>Split Networks (Order = Auto-Switch Priority)</strong>
           <div class="row">
-            <button type="button" class="btn secondary" id="addDriverBtn">+ Add Split Network</button>
-            <button type="button" class="btn" id="saveDriversBtn">Save Networks</button>
+            <button type="button" class="btn secondary" id="addDriverBtn">+ Add Network</button>
+            <button type="button" class="btn" id="saveDriversBtn">Save</button>
           </div>
         </div>
         <div id="driversList" style="display:flex;flex-direction:column;gap:12px"></div>
