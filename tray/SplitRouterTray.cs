@@ -61,20 +61,21 @@ namespace SplitRouterTray
 
             _statusItem   = new ToolStripMenuItem("Route: checking...") { Enabled = false };
             _usageItem    = new ToolStripMenuItem("Split Usage: 0.0 MB today | 0.0 MB month") { Enabled = false };
-            _autoPlugItem = new ToolStripMenuItem("Auto-Switch Networks", null, (s, e) => ToggleAutoPlug());
+            _autoPlugItem = new ToolStripMenuItem("Pause Auto-Switch (Manual Only)", null, (s, e) => ToggleAutoPlug());
 
-            _modeAuto  = new ToolStripMenuItem("Auto (Priority & Probe)", null, (s, e) => SetMode("auto"));
-            _modePhone = new ToolStripMenuItem("Force Split #1", null, (s, e) => SetMode("phone-out"));
-            _modeWifi  = new ToolStripMenuItem("Force Main Internet", null, (s, e) => SetMode("wifi-out"));
+            _modeAuto  = new ToolStripMenuItem("Auto (Best Priority)", null, (s, e) => SetMode("auto"));
+            _modePhone = new ToolStripMenuItem("Pin: Split #1", null, (s, e) => SetMode("phone-out"));
+            _modeWifi  = new ToolStripMenuItem("Pin: Main Internet", null, (s, e) => SetMode("wifi-out"));
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(_statusItem);
             menu.Items.Add(_usageItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(_autoPlugItem);
             menu.Items.Add(_modeAuto);
             menu.Items.Add(_modePhone);
             menu.Items.Add(_modeWifi);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(_autoPlugItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open Web Dashboard", null, (s, e) => OpenDashboard());
             menu.Items.Add("Open Logs / Config Folder", null, (s, e) => Process.Start("explorer.exe", _baseDir));
@@ -193,7 +194,7 @@ namespace SplitRouterTray
             _statusItem.Text = string.Format("Route: {0} | Rate: {1:0.0} KB/s{2}", routeNow, rateKBs, capReached ? " [CAP]" : "");
             _usageItem.Text  = string.Format("Split Usage: {0:0.0} MB today | {1:0.0} MB month", dailyMB, monthlyMB);
 
-            _autoPlugItem.Checked = autoSwitch;
+            _autoPlugItem.Checked = !autoSwitch;
             _modeAuto.Checked     = manualRoute == "auto";
             _modePhone.Checked    = manualRoute == "phone-out";
             _modeWifi.Checked     = manualRoute == "wifi-out";
