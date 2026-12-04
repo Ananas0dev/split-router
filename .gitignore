@@ -5,4 +5,5 @@ SplitRouterTray.exe
 logs/
 *.log
 usage.json
+active-caps.json
 windows-undo.json

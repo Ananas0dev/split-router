@@ -11,7 +11,8 @@
       --bg: #0b0f17;
       --surface: #131a26;
       --surface-2: #1a2333;
-      --border: #263248;
+      --surface-3: #222e42;
+      --border: #28354d;
       --text: #e6edf7;
       --muted: #8ea0bc;
       --accent: #5865f2;
@@ -25,12 +26,13 @@
       color-scheme: dark;
     }
     [data-theme="light"] {
-      --bg: #f4f6fa;
+      --bg: #f3f6fb;
       --surface: #ffffff;
-      --surface-2: #eef2f7;
-      --border: #d5dde8;
+      --surface-2: #eef2f8;
+      --surface-3: #e2e8f2;
+      --border: #d3dce8;
       --text: #111827;
-      --muted: #5b677a;
+      --muted: #556275;
       --accent: #4f46e5;
       --accent-hover: #4338ca;
       color-scheme: light;
@@ -44,32 +46,27 @@
       line-height: 1.45;
     }
     .container {
-      max-width: 1180px;
+      max-width: 1220px;
       margin: 0 auto;
       padding: 20px;
     }
     header {
       display: flex;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
       align-items: center;
       justify-content: space-between;
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .brand h1 {
       margin: 0;
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       letter-spacing: -0.02em;
       display: flex;
       align-items: center;
       gap: 10px;
-    }
-    .brand p {
-      margin: 3px 0 0;
-      color: var(--muted);
-      font-size: 0.85rem;
     }
     .status-strip {
       display: flex;
@@ -80,12 +77,12 @@
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
+      gap: 7px;
+      padding: 6px 12px;
       border-radius: 999px;
       font-size: 0.8rem;
       font-weight: 600;
-      background: var(--surface-2);
+      background: var(--surface);
       border: 1px solid var(--border);
     }
     .dot {
@@ -93,13 +90,14 @@
       height: 8px;
       border-radius: 50%;
       background: var(--muted);
+      flex-shrink: 0;
     }
     .dot.up { background: var(--green); box-shadow: 0 0 8px var(--green); }
     .dot.phone { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
     .dot.warn { background: var(--amber); }
     .dot.down { background: var(--red); }
 
-    .mode-group {
+    .seg-group {
       display: inline-flex;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -107,28 +105,27 @@
       padding: 3px;
       gap: 3px;
     }
-    .mode-group button {
+    .seg-group button {
       border: 0;
       background: transparent;
       color: var(--muted);
-      padding: 5px 10px;
+      padding: 5px 11px;
       border-radius: 6px;
       font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s, color 0.15s;
     }
-    .mode-group button.active {
-      background: var(--accent);
-      color: #fff;
-    }
+    .seg-group button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+    .seg-group button.active { background: var(--accent); color: #fff; }
+    .seg-group button:disabled { opacity: 0.5; cursor: not-allowed; }
 
     [role="tablist"] {
       display: flex;
-      gap: 6px;
+      gap: 4px;
       overflow-x: auto;
       border-bottom: 1px solid var(--border);
       margin-bottom: 18px;
-      padding-bottom: 2px;
     }
     [role="tab"] {
       background: transparent;
@@ -136,39 +133,53 @@
       border-bottom: 2px solid transparent;
       color: var(--muted);
       padding: 10px 16px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
     }
+    [role="tab"]:hover { color: var(--text); }
     [role="tab"][aria-selected="true"] {
       color: var(--text);
       border-bottom-color: var(--accent);
     }
     [role="tabpanel"][hidden] { display: none; }
 
-    .cards {
+    .net-cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
       gap: 12px;
       margin-bottom: 16px;
     }
-    .card {
+    .net-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
-    .card .label {
-      font-size: 0.78rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+    .net-card.active-route { border-color: var(--cyan); }
+    .net-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .card .value {
-      font-size: 1.35rem;
+    .net-card-title {
       font-weight: 700;
-      margin-top: 4px;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .net-card-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
     }
 
     .panel {
@@ -189,16 +200,29 @@
     .row {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
     }
-    input, select {
-      background: var(--surface-2);
+    input[type="text"], input[type="search"], input[type="number"], select {
+      background-color: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 8px 11px;
+      padding: 7px 11px;
       border-radius: 8px;
-      font-size: 0.88rem;
+      font-size: 0.85rem;
+      font-family: inherit;
+    }
+    select {
+      appearance: none;
+      padding-right: 30px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238ea0bc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      cursor: pointer;
+    }
+    select option {
+      background-color: var(--surface);
+      color: var(--text);
     }
     input:focus, select:focus {
       outline: 2px solid var(--accent);
@@ -208,25 +232,38 @@
       background: var(--accent);
       color: #fff;
       border: 0;
-      padding: 8px 14px;
+      padding: 7px 14px;
       border-radius: 8px;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
     }
-    button.btn:hover { background: var(--accent-hover); }
+    button.btn:hover:not(:disabled) { background: var(--accent-hover); }
+    button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
     button.btn.secondary {
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--text);
     }
+    button.btn.secondary:hover:not(:disabled) { background: var(--surface-3); }
     button.btn.danger {
-      background: rgba(239, 68, 68, 0.16);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      padding: 4px 10px;
+      background: rgba(239, 68, 68, 0.14);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.32);
+      padding: 5px 10px;
       font-size: 0.78rem;
     }
+    button.btn.danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); }
+    button.icon-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    button.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
     .table-wrap { overflow-x: auto; }
     table {
@@ -238,26 +275,98 @@
       text-align: left;
       padding: 9px 10px;
       border-bottom: 1px solid var(--border);
+      vertical-align: middle;
     }
     th {
       color: var(--muted);
       font-weight: 600;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
     }
     .mono { font-family: var(--mono); font-size: 0.82rem; }
     .badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       padding: 2px 8px;
       border-radius: 6px;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 600;
       font-family: var(--mono);
     }
-    .badge.phone { background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35); }
-    .badge.wifi { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
-    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge.phone { background: rgba(6, 182, 212, 0.16); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.32); }
+    .badge.wifi { background: rgba(34, 197, 94, 0.14); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.28); }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.32); }
+    .badge.danger { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.32); }
+    [data-theme="light"] .badge.phone { color: #0e7490; }
+    [data-theme="light"] .badge.wifi { color: #15803d; }
+    [data-theme="light"] .badge.warn { color: #b45309; }
+
+    .pie-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .pie-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .pie-card h3 {
+      margin: 0 0 10px;
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pie-body {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .pie-legend {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.8rem;
+      min-width: 0;
+    }
+    .pie-legend-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+    }
+    .pie-legend-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bar-track {
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      width: 110px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 7px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+    .bar-fill.warn { background: var(--amber); }
+    .bar-fill.danger { background: var(--red); }
 
     .grid-2 {
       display: grid;
@@ -267,11 +376,11 @@
     .field {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin-bottom: 12px;
+      gap: 5px;
+      margin-bottom: 10px;
     }
     .field label {
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--muted);
       font-weight: 600;
     }
@@ -282,24 +391,42 @@
       margin-top: 4px;
     }
     .preset-btn {
-      background: var(--surface-2);
+      background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
       padding: 4px 9px;
       border-radius: 6px;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       cursor: pointer;
     }
     .preset-btn:hover { color: var(--text); border-color: var(--accent); }
-
+    details.adv {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    details.adv summary {
+      cursor: pointer;
+      font-weight: 600;
+      user-select: none;
+    }
+    .hint-banner {
+      background: var(--surface-2);
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
     pre.logbox {
       background: #070a10;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
       font-family: var(--mono);
-      font-size: 0.79rem;
-      max-height: 360px;
+      font-size: 0.78rem;
+      max-height: 380px;
       overflow: auto;
       white-space: pre-wrap;
       margin: 0;
@@ -314,9 +441,10 @@
       color: var(--text);
       padding: 10px 16px;
       border-radius: 8px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       box-shadow: 0 10px 30px rgba(0,0,0,0.45);
       display: none;
+      z-index: 50;
     }
   </style>
 </head>
@@ -324,7 +452,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1 title="AppRoute — per-app split router for Windows">
+        <h1 title="Per-application network split router for Windows">
           <svg viewBox="0 0 128 128" width="28" height="28" aria-hidden="true">
             <rect x="4" y="4" width="120" height="120" rx="28" fill="#0f172a" stroke="#263248" stroke-width="4"/>
             <path d="M64 52 C56 38 42 30 28 24 M28 24 L42 23 M28 24 L35 36" fill="none" stroke="#22c55e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -332,58 +460,50 @@
             <path d="M64 50 L64 18 M64 18 L55 29 M64 18 L73 29" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
             <rect x="40" y="52" width="48" height="56" rx="22" fill="#f59e0b"/>
           </svg>
-          AppRoute <span class="badge phone" id="routeBadge" title="Currently active outbound for Auto-Switch apps">...</span>
+          AppRoute
+          <span class="badge phone" id="routeBadge" title="Active route currently used by Auto-Switch apps">...</span>
         </h1>
       </div>
+
       <div class="status-strip">
-        <span class="pill" title="sing-box core routing engine process ID"><span class="dot" id="sbDot"></span> sing-box <span class="mono" id="sbPid">—</span></span>
-        <div class="mode-group" role="group" aria-label="Engine Controls" title="Start, Restart, or Stop the sing-box routing engine">
-          <button type="button" onclick="engineAction('start')" title="Start sing-box routing engine">Start</button>
-          <button type="button" onclick="engineAction('restart')" title="Reload config and restart sing-box">Restart</button>
-          <button type="button" onclick="engineAction('stop')" title="Stop sing-box (traffic bypasses AppRoute)">Stop</button>
+        <!-- Context-aware Engine Controls (no spam-clicking Start when already running) -->
+        <div class="pill" id="enginePill" title="sing-box packet routing engine status">
+          <span class="dot" id="sbDot"></span>
+          <span id="sbStateText">Checking...</span>
         </div>
-        <span class="pill" title="Primary fallback network adapter status"><span class="dot" id="priDot"></span> <span id="priLabel">Wi-Fi</span></span>
-        <span class="pill" title="Secondary / phone USB adapter status"><span class="dot" id="secDot"></span> <span id="secLabel">PhoneUSB</span></span>
-        <div class="mode-group" id="routeModeGroup" role="group" aria-label="Route Override" title="Override where Auto-Switch apps route right now">
-          <button type="button" data-route="auto" id="btnAuto" title="Automatically switch when secondary adapter connects and passes internet probe">Auto</button>
-          <button type="button" data-route="phone-out" id="btnPhone" title="Force Auto-Switch apps onto the secondary/phone adapter">Phone</button>
-          <button type="button" data-route="wifi-out" id="btnWifi" title="Force all apps onto the primary Wi-Fi/LAN adapter">Primary</button>
-        </div>
-        <button type="button" class="btn secondary" id="autoPlugBtn" title="Turn automatic phone plug detection ON or OFF (manual switching only when OFF)">Auto-Plug: ON</button>
-        <button type="button" class="btn secondary" id="themeToggleBtn" aria-label="Toggle dark or light mode" title="Switch between Dark and Light dashboard theme">Light</button>
+        <div class="row" id="engineBtnWrap" style="gap:5px"></div>
+
+        <div class="seg-group" id="routeModeGroup" role="group" aria-label="Global Route Mode" title="Choose whether Auto apps follow plug detection or force a specific network"></div>
+
+        <button type="button" class="btn secondary" id="autoPlugBtn" title="When ON, plugging in your phone automatically switches Auto apps to it">Auto-Plug: ON</button>
+        <button type="button" class="btn secondary" id="themeToggleBtn" title="Switch between Dark and Light appearance">Light</button>
       </div>
     </header>
 
-    <div role="tablist" aria-label="SplitRouter Sections">
-      <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections" title="View live sockets and which adapter each app is using">Connections</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-usage" id="tab-usage" tabindex="-1" title="Track daily data usage per driver and per app, plus live ping">Usage &amp; Ping</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1" title="Choose which apps route via phone, primary, or auto-switch">Applications</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1" title="Configure network adapters, driver regexes, and IPv4 metrics">Drivers &amp; Adapters</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1" title="Inspect watcher and sing-box core logs">Logs</button>
+    <div role="tablist" aria-label="AppRoute Navigation">
+      <button role="tab" aria-selected="true" aria-controls="panel-connections" id="tab-connections" title="Live active connections and per-network speed">Connections</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-usage" id="tab-usage" tabindex="-1" title="Data usage charts by network & app, plus metered data limits">Usage &amp; Limits</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-apps" id="tab-apps" tabindex="-1" title="Choose which network each application uses">App Rules</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-drivers" id="tab-drivers" tabindex="-1" title="Configure your Main Internet and Split Networks in priority order">Networks &amp; Priority</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1" title="View watcher and sing-box logs">Logs</button>
     </div>
 
-    <div id="pingAdvisorBanner" class="panel" style="display:none;border-color:var(--amber);background:rgba(245,158,11,0.08)"></div>
+    <div id="pingAdvisorBanner" class="panel" style="display:none;border-color:var(--amber)"></div>
+    <div id="capAlertBanner" class="panel" style="display:none;border-color:var(--red)"></div>
 
-    <!-- Connections Tab -->
+    <!-- TAB 1: Connections -->
     <section role="tabpanel" id="panel-connections" aria-labelledby="tab-connections">
-      <div class="cards">
-        <div class="card"><div class="label">Active Connections</div><div class="value" id="statTotal">0</div></div>
-        <div class="card"><div class="label">Secondary / Phone</div><div class="value" id="statPhone">0</div><div class="mono" id="statPhoneBytes" style="font-size:0.78rem;color:var(--muted);margin-top:4px">0 B / 0 B</div></div>
-        <div class="card"><div class="label">Primary (Wi-Fi/LAN)</div><div class="value" id="statWifi">0</div><div class="mono" id="statWifiBytes" style="font-size:0.78rem;color:var(--muted);margin-top:4px">0 B / 0 B</div></div>
-        <div class="card"><div class="label">Total Traffic (↓ / ↑)</div><div class="value mono" id="statTraffic">0 B / 0 B</div></div>
-      </div>
+      <div class="net-cards" id="networkCardsGrid"></div>
+
       <div class="panel">
         <div class="toolbar">
           <div class="row">
-            <input type="search" id="connFilter" placeholder="Filter by app, IP, or outbound..." title="Filter active connections by app name, IP, port, or outbound" style="min-width:260px" />
-            <select id="connOutboundFilter" title="Show only connections using a specific outbound">
-              <option value="">All Outbounds</option>
-              <option value="phone-out">phone-out only</option>
-              <option value="wifi-out">wifi-out only</option>
-            </select>
+            <input type="search" id="connFilter" placeholder="Search app or destination IP..." title="Filter active sockets by app name or IP:port" style="min-width:250px" />
+            <select id="connOutboundFilter" title="Filter sockets by network"></select>
           </div>
           <div class="row">
-            <button class="btn secondary" id="togglePauseBtn" title="Pause or resume live 2.5s table updates">Pause Refresh</button>
+            <span style="font-size:0.8rem;color:var(--muted)" id="connCountLabel">0 sockets</span>
+            <button class="btn secondary" id="togglePauseBtn" title="Freeze the connection list so you can inspect sockets easily">Pause List</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -393,9 +513,8 @@
                 <th>Application</th>
                 <th>Proto</th>
                 <th>Destination</th>
-                <th>Outbound</th>
-                <th>Rule</th>
-                <th>↓ / ↑</th>
+                <th>Network Used</th>
+                <th>Session ↓ / ↑</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -405,99 +524,137 @@
       </div>
     </section>
 
-    <!-- Usage & Ping Tab -->
+    <!-- TAB 2: Usage & Metered Limits -->
     <section role="tabpanel" id="panel-usage" aria-labelledby="tab-usage" hidden>
-      <div class="grid-2">
-        <div class="panel">
-          <div class="toolbar">
-            <strong>Usage &amp; Ping by Driver</strong>
-            <span class="mono" style="font-size:0.78rem;color:var(--muted)" id="usageDateLabel">—</span>
-          </div>
-          <div class="row" style="align-items:center;gap:18px;margin-bottom:14px">
-            <svg id="usagePieSvg" viewBox="0 0 120 120" width="110" height="110" style="flex-shrink:0" aria-label="Driver usage pie chart"></svg>
-            <div id="usagePieLegend" style="display:flex;flex-direction:column;gap:6px;font-size:0.84rem;flex:1"></div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Driver / Outbound</th>
-                  <th>Live Ping</th>
-                  <th>Used Today</th>
-                </tr>
-              </thead>
-              <tbody id="usageDriversBody"></tbody>
-            </table>
-          </div>
+      <div class="toolbar" style="margin-bottom:14px">
+        <div class="seg-group" id="usagePeriodGroup" role="group" aria-label="Usage Time Range">
+          <button type="button" data-period="day" class="active">Today</button>
+          <button type="button" data-period="week">7 Days</button>
+          <button type="button" data-period="month">This Month</button>
+          <button type="button" data-period="year">This Year</button>
+          <button type="button" data-period="all">All Time</button>
         </div>
-        <div class="panel">
-          <div class="toolbar">
-            <strong>Usage by App &amp; Driver (Today)</strong>
-            <div class="row" style="gap:6px">
-              <select id="usageGroupBy" title="Organize usage rows by App, Driver, or Flat list" style="padding:5px 8px;font-size:0.8rem">
-                <option value="flat">Flat (App + Driver)</option>
-                <option value="app">Group by App</option>
-                <option value="driver">Group by Driver</option>
-              </select>
-              <select id="usageSortBy" title="Sort usage rows" style="padding:5px 8px;font-size:0.8rem">
-                <option value="bytes-desc">Most Used</option>
-                <option value="app-asc">App (A–Z)</option>
-                <option value="driver-asc">Driver (A–Z)</option>
-              </select>
-              <button type="button" class="btn secondary" id="usagePauseBtn" style="padding:5px 10px;font-size:0.8rem" title="Pause live updates while reading">Pause</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead id="usageAppHead">
-                <tr>
-                  <th>Application</th>
-                  <th>Driver / Outbound</th>
-                  <th>Total Used</th>
-                </tr>
-              </thead>
-              <tbody id="usageAppDriversBody"></tbody>
-            </table>
-          </div>
-        </div>
+        <button type="button" class="btn secondary" id="usagePauseBtn" title="Freeze charts and usage table while reading">Pause Updates</button>
       </div>
-    </section>
 
-    <!-- Applications Tab -->
-    <section role="tabpanel" id="panel-apps" aria-labelledby="tab-apps" hidden>
+      <!-- Overall Pie + Per-Network App Pies -->
+      <div class="pie-grid" id="usagePiesGrid"></div>
+
+      <!-- Flat Usage Table -->
       <div class="panel">
         <div class="toolbar">
-          <div>
-            <strong>Add Application Rule</strong>
-            <div style="font-size:0.82rem;color:var(--muted)">Choose an app executable (e.g. <code>Discord.exe</code>, <code>obs64.exe</code>) and its routing behavior.</div>
+          <strong>Application Data Usage</strong>
+          <div class="row">
+            <input type="search" id="usageSearch" placeholder="Search app name..." title="Filter usage rows by application name" style="min-width:200px" />
+            <select id="usageDriverFilter" title="Show usage on a specific network only"></select>
+            <select id="usageSortBy" title="Order by highest or lowest data consumption">
+              <option value="desc">Most Used</option>
+              <option value="asc">Least Used</option>
+            </select>
           </div>
-          <button class="btn secondary" id="refreshProcsBtn" title="Reload the list of currently running .exe processes for autocomplete">Refresh Running Apps</button>
-        </div>
-        <form id="addAppForm" class="row">
-          <input type="text" id="newAppName" list="procList" placeholder="Process name (e.g. obs64.exe)" title="Type an executable name or pick a running app from the dropdown" required style="min-width:250px" />
-          <datalist id="procList"></datalist>
-          <select id="newAppMode" title="Choose which adapter or auto-switch rule this app uses">
-            <option value="auto">Auto-Switch (Phone when plugged in)</option>
-            <option value="phone-out">Always Secondary (Phone)</option>
-            <option value="wifi-out">Always Primary (Wi-Fi/LAN)</option>
-          </select>
-          <button type="submit" class="btn" title="Save this app rule and reload sing-box">Add Application</button>
-        </form>
-      </div>
-
-      <div class="panel">
-        <div id="pingNoticeBox" style="font-size:0.82rem;color:var(--muted);margin-bottom:10px">
-          <strong>Ping Guard (multi-driver apps only):</strong> Set a latency threshold (e.g. <code>120</code> ms) to get a switch prompt when another driver is faster.
-          <span style="color:var(--amber)">Warning: choosing <em>Auto-Switch on Spike</em> closes active sockets and <strong>will kick you out of multiplayer games</strong>; use <em>Notify Only</em> for games.</span>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Enabled</th>
-                <th>Process Name</th>
-                <th>Routing Mode</th>
-                <th id="pingColHeader">Ping Guard (ms / Action)</th>
+                <th>Application</th>
+                <th>Network</th>
+                <th>Share on Network</th>
+                <th>Data Used</th>
+              </tr>
+            </thead>
+            <tbody id="usageTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Metered Data Limits -->
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <strong>Metered Data Limits</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Cap data for a network overall, an app overall, or a specific app on a specific network.</div>
+          </div>
+        </div>
+        <form id="addCapForm" class="row" style="margin-bottom:14px">
+          <select id="capScope" title="What should this data limit apply to?">
+            <option value="driver">Network Overall</option>
+            <option value="app">App Overall (all networks)</option>
+            <option value="app-driver">App on Specific Network</option>
+          </select>
+          <input type="text" id="capApp" list="procList" placeholder="App (e.g. Discord.exe)" style="display:none;min-width:175px" title="Executable name to cap" />
+          <select id="capDriver" title="Target network to cap"></select>
+          <input type="number" id="capAmount" min="1" step="any" placeholder="Limit" required style="width:95px" title="Data cap amount" />
+          <select id="capUnit" title="Megabytes or Gigabytes">
+            <option value="MB">MB</option>
+            <option value="GB">GB</option>
+          </select>
+          <select id="capPeriod" title="How often the counter resets">
+            <option value="day">Per Day</option>
+            <option value="week">Per Week (7d)</option>
+            <option value="month">Per Month</option>
+          </select>
+          <select id="capAction" title="What happens when the limit is reached">
+            <option value="fallback">Switch to Main Internet</option>
+            <option value="block">Block App Traffic</option>
+            <option value="notify">Notify Only</option>
+          </select>
+          <button type="submit" class="btn">Add Limit</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>On</th>
+                <th>Target</th>
+                <th>Period</th>
+                <th>Progress</th>
+                <th>When Reached</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="capsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: App Rules -->
+    <section role="tabpanel" id="panel-apps" aria-labelledby="tab-apps" hidden>
+      <div class="hint-banner">
+        <strong>How App Rules work:</strong> Every app uses your <strong>Main Internet</strong> automatically unless listed below. Pick a <strong>Target Network</strong> (like <em>Phone USB</em>) and choose whether it should <strong>Fall back to Main Internet</strong> or <strong>Block Traffic</strong> if unplugged.
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <strong>Add Application Rule</strong>
+          <button class="btn secondary" id="refreshProcsBtn" title="Scan running Windows processes for autocomplete">Refresh Running Apps</button>
+        </div>
+        <form id="addAppForm" class="row">
+          <input type="text" id="newAppName" list="procList" placeholder="App executable (e.g. Discord.exe)" required style="min-width:230px" title="Type an .exe name or pick from running apps" />
+          <datalist id="procList"></datalist>
+          <select id="newAppTarget" title="Which network should this app use?"></select>
+          <select id="newAppFallback" title="What should happen when that network is unplugged or offline?">
+            <option value="fallback">If Unplugged: Use Main Internet</option>
+            <option value="strict">If Unplugged: Block Traffic (Strict)</option>
+          </select>
+          <button type="submit" class="btn">Add App</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div id="pingNoticeBox" style="font-size:0.81rem;color:var(--muted);margin-bottom:10px">
+          <strong>Ping Guard:</strong> Optional latency threshold (ms). <span style="color:var(--amber)">Use <em>Notify Only</em> for online games — <em>Auto-Switch</em> resets sockets and will disconnect active multiplayer matches.</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>On</th>
+                <th>Application</th>
+                <th>Target Network</th>
+                <th>When Unplugged</th>
+                <th>Ping Guard</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -507,40 +664,42 @@
       </div>
     </section>
 
-    <!-- Drivers & Adapters Tab -->
+    <!-- TAB 4: Networks & Priority -->
     <section role="tabpanel" id="panel-drivers" aria-labelledby="tab-drivers" hidden>
-      <div class="panel">
-        <div class="toolbar">
-          <div>
-            <strong>Default / Primary Interface</strong>
-            <div style="font-size:0.82rem;color:var(--muted)">Fallback route for all apps unless matched by a driver rule below.</div>
-          </div>
-          <button class="btn secondary" id="refreshAdaptersBtn" title="Re-scan Windows network adapters and IPv4 metrics">Refresh Adapters</button>
-        </div>
-        <div class="grid-2">
-          <div class="field">
-            <label for="primarySelect">Primary Adapter (choose or type manually)</label>
-            <div class="row">
-              <select id="primarySelect" title="Pick your default Windows network adapter for normal traffic" style="flex:1;min-width:220px"></select>
-              <input type="text" id="primaryInterface" placeholder="Custom adapter name" title="Enter exact Windows adapter name manually" style="flex:1;min-width:160px;display:none" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="primaryMetric">Primary IPv4 Metric (lower = higher priority)</label>
-            <input type="number" id="primaryMetric" min="1" max="9999" title="Lower metric means Windows prefers this adapter as the default route (10 recommended)" required />
-          </div>
-        </div>
+      <div class="hint-banner">
+        <strong>Main Internet vs. Split Networks:</strong> Windows keeps your <strong>Main Internet</strong> as the default connection for your PC. <strong>Split Networks</strong> (like Phone USB tethering or a second LAN) are ordered `#1, #2...` — apps set to <em>Any Split Network</em> automatically pick the highest-priority connected one, and Windows metrics are assigned automatically so they never conflict.
       </div>
 
       <div class="panel">
         <div class="toolbar">
           <div>
-            <strong>Additional Driver &amp; Interface Profiles</strong>
-            <div style="font-size:0.82rem;color:var(--muted)">Add as many secondary drivers as you want (Phone USB, iPhone, USB-to-LAN, etc.).</div>
+            <strong>1. Main Internet (Default for PC)</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Used by browsers, games, and all unlisted apps.</div>
+          </div>
+          <button class="btn secondary" id="refreshAdaptersBtn" title="Re-scan Windows network adapters">Refresh Adapters</button>
+        </div>
+        <div class="row">
+          <select id="primarySelect" title="Select your normal Wi-Fi or Ethernet adapter" style="min-width:280px"></select>
+          <input type="text" id="primaryInterface" placeholder="Custom adapter name" style="display:none;min-width:180px" />
+        </div>
+        <details class="adv">
+          <summary>Advanced Main Metric</summary>
+          <div class="row" style="margin-top:8px">
+            <label for="primaryMetric">Windows IPv4 Metric:</label>
+            <input type="number" id="primaryMetric" min="1" max="9999" value="10" style="width:90px" />
+          </div>
+        </details>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <strong>2. Split / Tethering Networks (Priority Order)</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">Use <code>↑</code> / <code>↓</code> to set which network Auto apps prefer first when multiple are plugged in.</div>
           </div>
           <div class="row">
-            <button type="button" class="btn secondary" id="addDriverBtn" title="Create a new secondary adapter/driver profile">+ Add Driver Profile</button>
-            <button type="button" class="btn" id="saveDriversBtn" title="Save all driver profiles to settings.json and reload sing-box">Save &amp; Reload sing-box</button>
+            <button type="button" class="btn secondary" id="addDriverBtn">+ Add Split Network</button>
+            <button type="button" class="btn" id="saveDriversBtn">Save Networks</button>
           </div>
         </div>
         <div id="driversList" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -548,17 +707,16 @@
 
       <div class="panel">
         <div class="toolbar">
-          <strong>Detected Windows Network Adapters</strong>
+          <strong>Detected Windows Adapters</strong>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Driver / Interface Description</th>
+                <th>Adapter Name</th>
+                <th>Hardware / Driver</th>
                 <th>Status</th>
-                <th>ifIndex</th>
-                <th>IPv4 Metric</th>
+                <th>Windows Metric</th>
               </tr>
             </thead>
             <tbody id="adaptersBody"></tbody>
@@ -567,19 +725,19 @@
       </div>
     </section>
 
-    <!-- Logs Tab -->
+    <!-- TAB 5: Logs -->
     <section role="tabpanel" id="panel-logs" aria-labelledby="tab-logs" hidden>
       <div class="grid-2">
         <div class="panel">
           <div class="toolbar">
-            <strong>Router Watcher Log (<code>router.log</code>)</strong>
+            <strong>Router Watcher Log</strong>
             <button class="btn secondary" id="refreshLogsBtn">Refresh</button>
           </div>
           <pre class="logbox" id="routerLogBox">Loading...</pre>
         </div>
         <div class="panel">
           <div class="toolbar">
-            <strong>sing-box Core Log (<code>sing-box.log</code>)</strong>
+            <strong>sing-box Engine Log</strong>
           </div>
           <pre class="logbox" id="sbLogBox">Loading...</pre>
         </div>
@@ -595,15 +753,20 @@
       adapters: [],
       driversDraft: [],
       paused: false,
+      usagePaused: false,
+      usagePeriod: 'day',
+      engineBusy: false,
       activeTab: 'connections'
     };
 
     const DRIVER_PRESETS = [
-      { label: 'Samsung / Android USB', pattern: 'Remote NDIS|Samsung.*USB|Android' },
+      { label: 'Android / Samsung USB', pattern: 'Remote NDIS|Samsung.*USB|Android' },
       { label: 'Apple iPhone USB', pattern: 'Apple Mobile Device Ethernet' },
       { label: 'USB-to-Ethernet', pattern: 'ASIX|Realtek USB|USB.*Ethernet' },
-      { label: 'Fixed Adapter (no regex)', pattern: '' }
+      { label: 'Fixed Adapter (no auto-rename)', pattern: '' }
     ];
+
+    const CHART_COLORS = ['#06b6d4', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#3b82f6', '#14b8a6'];
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -614,13 +777,30 @@
     }
 
     function fmtBytes(b) {
-      if (!b) return '0 B';
-      const u = ['B', 'KB', 'MB', 'GB'];
+      if (!b || b <= 0) return '0 B';
+      const u = ['B', 'KB', 'MB', 'GB', 'TB'];
       let i = 0;
       while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
       return `${b.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
     }
 
+    function fmtRate(bps) {
+      if (!bps || bps <= 0) return '0 B/s';
+      return `${fmtBytes(bps)}/s`;
+    }
+
+    function netLabel(id, settings) {
+      if (!id || id === 'wifi-out') return `Main (${settings?.primaryInterface || 'Wi-Fi'})`;
+      const d = (settings?.drivers || []).find(x => x.id === id);
+      return d ? (d.label || d.interfaceName || id) : id;
+    }
+
+    async function api(url, opts) {
+      const res = await fetch(url, opts);
+      return res.json();
+    }
+
+    // Tabs
     const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
     function activateTab(tab) {
       tabs.forEach(t => {
@@ -632,7 +812,8 @@
       state.activeTab = tab.id.replace('tab-', '');
       if (state.activeTab === 'drivers') loadAdapters();
       if (state.activeTab === 'logs') loadLogs();
-      if (state.activeTab === 'apps') loadProcesses();
+      if (state.activeTab === 'apps' || state.activeTab === 'usage') loadProcesses();
+      if (state.activeTab === 'usage' && state.status) renderUsageAndCaps(state.status, true);
     }
     tabs.forEach((tab, idx) => {
       tab.addEventListener('click', () => activateTab(tab));
@@ -642,18 +823,517 @@
       });
     });
 
-    async function api(url, opts) {
-      const res = await fetch(url, opts);
-      return res.json();
+    // Context-aware Engine Start / Restart / Stop
+    function renderEngineControls(s) {
+      const running = Boolean(s.singBoxPid);
+      document.getElementById('sbDot').className = 'dot ' + (running ? 'up' : 'down');
+      document.getElementById('sbStateText').textContent = state.engineBusy
+        ? state.engineBusy
+        : (running ? `Running (${s.singBoxPid})` : 'Engine Stopped');
+
+      const wrap = document.getElementById('engineBtnWrap');
+      const dis = state.engineBusy ? 'disabled' : '';
+      if (running) {
+        wrap.innerHTML = `
+          <button type="button" class="btn secondary" ${dis} onclick="engineAction('restart')" title="Reload config and restart sing-box">Restart</button>
+          <button type="button" class="btn danger" ${dis} onclick="engineAction('stop')" title="Stop routing engine">Stop</button>
+        `;
+      } else {
+        wrap.innerHTML = `
+          <button type="button" class="btn" ${dis} onclick="engineAction('start')" title="Start sing-box routing engine">Start Engine</button>
+        `;
+      }
     }
 
+    window.engineAction = async (action) => {
+      if (state.engineBusy) return;
+      if (action === 'stop' && !confirm('Stop AppRoute engine? Apps will use normal Windows routing until started again.')) return;
+      state.engineBusy = action === 'start' ? 'Starting...' : (action === 'restart' ? 'Restarting...' : 'Stopping...');
+      if (state.status) renderEngineControls(state.status);
+      try {
+        await api('/api/engine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action })
+        });
+      } catch {}
+      setTimeout(async () => {
+        state.engineBusy = false;
+        await loadStatus();
+      }, 1400);
+    };
+
+    // Per-Network Live Cards on Connections tab
+    function renderNetworkCards(s, socketCounts) {
+      const grid = document.getElementById('networkCardsGrid');
+      const settings = s.settings || {};
+      const rates = s.usage?.ratesByDriver || {};
+      const lats = s.usage?.latencies || {};
+      const statuses = s.driverStatuses || {};
+
+      const cards = [
+        {
+          id: 'wifi-out',
+          title: settings.primaryInterface || 'Wi-Fi',
+          role: 'Main Internet',
+          up: s.primaryStatus === 'Up',
+          statusText: s.primaryStatus || 'Unknown',
+          active: s.currentRoute === 'wifi-out'
+        },
+        ...(settings.drivers || []).filter(d => d.enabled).map((d, idx) => ({
+          id: d.id,
+          title: d.label || d.interfaceName,
+          role: `Split #${idx + 1} (${d.interfaceName})`,
+          up: statuses[d.id] === 'Up',
+          statusText: statuses[d.id] || 'Unplugged',
+          active: s.currentRoute === d.id
+        }))
+      ];
+
+      grid.innerHTML = cards.map(c => {
+        const r = rates[c.id] || { downBps: 0, upBps: 0 };
+        const ms = lats[c.id];
+        const count = socketCounts[c.id] || 0;
+        return `
+          <div class="net-card ${c.active ? 'active-route' : ''}">
+            <div class="net-card-top">
+              <div class="net-card-title">
+                <span class="dot ${c.up ? (c.id === 'wifi-out' ? 'up' : 'phone') : 'warn'}"></span>
+                ${c.title}
+              </div>
+              <span class="badge ${c.id === 'wifi-out' ? 'wifi' : 'phone'}">${c.role}</span>
+            </div>
+            <div class="mono" style="font-size:1.05rem;font-weight:700;margin:2px 0">
+              ↓ ${fmtRate(r.downBps)} &nbsp;·&nbsp; ↑ ${fmtRate(r.upBps)}
+            </div>
+            <div class="net-card-meta">
+              <span>${c.up ? 'Connected' : 'Unplugged'}${ms ? ` · ${ms} ms` : ''}</span>
+              <span class="mono">${count} socket${count === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Header & Dropdown Sync
+    function syncControls(settings) {
+      const drivers = (settings.drivers || []).filter(d => d.enabled);
+      const group = document.getElementById('routeModeGroup');
+      const manual = settings.manualRoute || 'auto';
+      const btns = [
+        { route: 'auto', label: 'Auto' },
+        ...drivers.map(d => ({ route: d.id, label: d.label || d.id })),
+        { route: 'wifi-out', label: `Main (${settings.primaryInterface})` }
+      ];
+      group.innerHTML = btns.map(b =>
+        `<button type="button" class="${manual === b.route ? 'active' : ''}" onclick="setRouteMode('${b.route}')">${b.label}</button>`
+      ).join('');
+
+      const autoPlugBtn = document.getElementById('autoPlugBtn');
+      const autoOn = settings.autoSwitch !== false;
+      autoPlugBtn.textContent = autoOn ? 'Auto-Plug: ON' : 'Auto-Plug: OFF';
+      autoPlugBtn.className = autoOn ? 'btn' : 'btn secondary';
+
+      // Add-App Target Network selector
+      const targetSel = document.getElementById('newAppTarget');
+      if (document.activeElement !== targetSel) {
+        const prev = targetSel.value;
+        targetSel.innerHTML = [
+          `<option value="any">Any Split Network (by priority)</option>`,
+          ...drivers.map(d => `<option value="${d.id}">${d.label || d.id} (${d.interfaceName})</option>`),
+          `<option value="wifi-out">Main Internet (${settings.primaryInterface})</option>`
+        ].join('');
+        if (prev) targetSel.value = prev;
+        document.getElementById('newAppFallback').style.display = targetSel.value === 'wifi-out' ? 'none' : '';
+      }
+
+      // Filters
+      const netOpts = [
+        `<option value="">All Networks</option>`,
+        `<option value="wifi-out">Main (${settings.primaryInterface})</option>`,
+        ...drivers.map(d => `<option value="${d.id}">${d.label || d.id}</option>`)
+      ].join('');
+      for (const selId of ['connOutboundFilter', 'usageDriverFilter']) {
+        const el = document.getElementById(selId);
+        if (document.activeElement !== el) {
+          const cur = el.value;
+          el.innerHTML = netOpts;
+          el.value = cur;
+        }
+      }
+
+      const capDrv = document.getElementById('capDriver');
+      if (document.activeElement !== capDrv) {
+        const cur = capDrv.value;
+        capDrv.innerHTML = [
+          ...drivers.map(d => `<option value="${d.id}">${d.label || d.id}</option>`),
+          `<option value="wifi-out">Main (${settings.primaryInterface})</option>`
+        ].join('');
+        if (cur) capDrv.value = cur;
+      }
+    }
+
+    document.getElementById('newAppTarget').addEventListener('change', e => {
+      document.getElementById('newAppFallback').style.display = e.target.value === 'wifi-out' ? 'none' : '';
+    });
+
+    window.setRouteMode = async (route) => {
+      await api('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manualRoute: route })
+      });
+      toast(`Switched global mode to ${netLabel(route === 'auto' ? '' : route, state.status?.settings)}`);
+      loadStatus();
+    };
+
+    // SVG Donut Generator
+    function makeDonutCardHtml(title, subtitle, slices) {
+      const total = slices.reduce((s, x) => s + x.bytes, 0);
+      if (total <= 0) {
+        return `
+          <div class="pie-card">
+            <h3><span>${title}</span><span class="mono" style="color:var(--muted);font-size:0.78rem">${subtitle}</span></h3>
+            <div class="pie-body">
+              <svg viewBox="0 0 110 110" width="96" height="96"><circle cx="55" cy="55" r="40" fill="none" stroke="var(--border)" stroke-width="16"/><text x="55" y="59" text-anchor="middle" fill="var(--muted)" font-size="11">0 B</text></svg>
+              <div class="pie-legend"><span style="color:var(--muted)">No data in this period</span></div>
+            </div>
+          </div>`;
+      }
+      const r = 40, circ = 2 * Math.PI * r;
+      let offset = 0;
+      const top = slices.slice().sort((a, b) => b.bytes - a.bytes);
+      const shown = top.slice(0, 5);
+      const restBytes = top.slice(5).reduce((s, x) => s + x.bytes, 0);
+      if (restBytes > 0) shown.push({ label: 'Other apps', bytes: restBytes });
+
+      const circles = [];
+      const legend = [];
+      shown.forEach((s, idx) => {
+        const pct = s.bytes / total;
+        const dash = pct * circ;
+        const col = CHART_COLORS[idx % CHART_COLORS.length];
+        circles.push(`<circle cx="55" cy="55" r="${r}" fill="none" stroke="${col}" stroke-width="16" stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 55 55)"/>`);
+        offset += dash;
+        legend.push(`
+          <div class="pie-legend-row">
+            <span class="pie-legend-name" title="${s.label}">
+              <span style="width:9px;height:9px;border-radius:2px;background:${col};flex-shrink:0"></span>
+              <span>${s.label}</span>
+            </span>
+            <span class="mono">${(pct * 100).toFixed(0)}% · ${fmtBytes(s.bytes)}</span>
+          </div>`);
+      });
+
+      return `
+        <div class="pie-card">
+          <h3><span>${title}</span><span class="mono" style="color:var(--muted);font-size:0.78rem">${fmtBytes(total)}</span></h3>
+          <div class="pie-body">
+            <svg viewBox="0 0 110 110" width="96" height="96" style="flex-shrink:0">
+              ${circles.join('')}
+              <text x="55" y="59" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="700">${fmtBytes(total)}</text>
+            </svg>
+            <div class="pie-legend">${legend.join('')}</div>
+          </div>
+        </div>`;
+    }
+
+    function computePeriodPairs(usage, period) {
+      const pairs = {};
+      if (!usage) return pairs;
+      if (period === 'all' && usage.allTime) {
+        Object.entries(usage.allTime).forEach(([k, v]) => { pairs[k] = (pairs[k] || 0) + Number(v || 0); });
+        return pairs;
+      }
+      const hist = usage.history || {};
+      const dates = Object.keys(hist);
+      if (dates.length === 0 && usage.byAppDriver && period === 'day') {
+        Object.entries(usage.byAppDriver).forEach(([k, v]) => { pairs[k] = Number(v || 0); });
+        return pairs;
+      }
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const monthPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+      const yearPrefix = `${now.getFullYear()}-`;
+      const weekAgo = new Date(now.getTime() - 6 * 86400000);
+      const weekMin = `${weekAgo.getFullYear()}-${pad(weekAgo.getMonth() + 1)}-${pad(weekAgo.getDate())}`;
+
+      dates.forEach(d => {
+        const ok = period === 'day' ? d === todayStr
+          : period === 'week' ? (d >= weekMin && d <= todayStr)
+          : period === 'month' ? d.startsWith(monthPrefix)
+          : period === 'year' ? d.startsWith(yearPrefix)
+          : false;
+        if (!ok || !hist[d]) return;
+        Object.entries(hist[d]).forEach(([k, v]) => {
+          pairs[k] = (pairs[k] || 0) + Number(v || 0);
+        });
+      });
+      return pairs;
+    }
+
+    function renderUsageAndCaps(s, force = false) {
+      if (state.usagePaused && !force) return;
+      const u = s.usage || {};
+      const settings = s.settings || {};
+      const pairs = computePeriodPairs(u, state.usagePeriod);
+
+      // Aggregate per driver and per driver->apps
+      const drvTotals = {};
+      const drvApps = {};
+      const flatRows = [];
+
+      Object.entries(pairs).forEach(([key, bytes]) => {
+        if (!bytes || bytes <= 0) return;
+        const [app, drvRaw] = key.split('|');
+        const drv = drvRaw || 'wifi-out';
+        drvTotals[drv] = (drvTotals[drv] || 0) + bytes;
+        if (!drvApps[drv]) drvApps[drv] = [];
+        drvApps[drv].push({ label: app || '(system)', bytes });
+        flatRows.push({ app: app || '(system)', drv, bytes });
+      });
+
+      // 1. Overall Network Share Pie + One App-Breakdown Pie per Network!
+      const allNetIds = Array.from(new Set(['wifi-out', ...(settings.drivers || []).filter(d => d.enabled).map(d => d.id), ...Object.keys(drvTotals)]));
+      const overallSlices = allNetIds.map(id => ({ label: netLabel(id, settings), bytes: drvTotals[id] || 0 })).filter(x => x.bytes > 0);
+
+      const piesHtml = [
+        makeDonutCardHtml('All Networks Share', state.usagePeriod, overallSlices),
+        ...allNetIds.map(id => makeDonutCardHtml(`${netLabel(id, settings)} — Apps`, id, drvApps[id] || []))
+      ];
+      document.getElementById('usagePiesGrid').innerHTML = piesHtml.join('');
+
+      // 2. Clean Flat Usage Table
+      const q = document.getElementById('usageSearch').value.trim().toLowerCase();
+      const drvFilter = document.getElementById('usageDriverFilter').value;
+      const sortDir = document.getElementById('usageSortBy').value;
+
+      const filtered = flatRows.filter(r => {
+        if (drvFilter && r.drv !== drvFilter) return false;
+        if (q && !r.app.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => sortDir === 'asc' ? a.bytes - b.bytes : b.bytes - a.bytes);
+
+      document.getElementById('usageTableBody').innerHTML = filtered.map(r => {
+        const netTot = drvTotals[r.drv] || r.bytes || 1;
+        const pct = Math.min(100, (r.bytes / netTot) * 100);
+        return `
+          <tr>
+            <td><strong>${r.app}</strong></td>
+            <td><span class="badge ${r.drv === 'wifi-out' ? 'wifi' : 'phone'}">${netLabel(r.drv, settings)}</span></td>
+            <td>
+              <span class="bar-track"><span class="bar-fill" style="width:${pct.toFixed(1)}%"></span></span>
+              <span class="mono">${pct.toFixed(1)}%</span>
+            </td>
+            <td class="mono">${fmtBytes(r.bytes)}</td>
+          </tr>`;
+      }).join('') || '<tr><td colspan="4" style="color:var(--muted);text-align:center">No matching usage in this period</td></tr>';
+
+      // 3. Metered Limits Table (only re-render if not interacting with it)
+      const capsBody = document.getElementById('capsTableBody');
+      if (force || !capsBody.contains(document.activeElement)) {
+        const caps = settings.dataCaps || [];
+        capsBody.innerHTML = caps.map((c, i) => {
+          const pPairs = computePeriodPairs(u, c.period || 'day');
+          let used = 0;
+          Object.entries(pPairs).forEach(([k, b]) => {
+            const [a, d] = k.split('|');
+            if ((c.scope === 'app' || c.scope === 'app-driver') && a.toLowerCase() !== (c.app || '').toLowerCase()) return;
+            if ((c.scope === 'driver' || c.scope === 'app-driver') && (d || 'wifi-out') !== c.driver) return;
+            used += b;
+          });
+          const limBytes = (Number(c.limitMB) || 0) * 1024 * 1024;
+          const pct = limBytes > 0 ? Math.min(100, (used / limBytes) * 100) : 0;
+          const barCls = pct >= 100 ? 'danger' : (pct >= 80 ? 'warn' : '');
+          const targetDesc = c.scope === 'driver'
+            ? `Network: <strong>${netLabel(c.driver, settings)}</strong>`
+            : c.scope === 'app'
+              ? `App: <strong>${c.app}</strong> (all networks)`
+              : `<strong>${c.app}</strong> on <strong>${netLabel(c.driver, settings)}</strong>`;
+          const actLabel = c.onLimit === 'block' ? 'Block Traffic' : (c.onLimit === 'notify' ? 'Notify Only' : 'Switch to Main');
+          return `
+            <tr>
+              <td><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="toggleCap(${i}, this.checked)" /></td>
+              <td>${targetDesc}</td>
+              <td class="mono">Per ${c.period || 'day'}</td>
+              <td>
+                <span class="bar-track"><span class="bar-fill ${barCls}" style="width:${pct.toFixed(1)}%"></span></span>
+                <span class="mono">${fmtBytes(used)} / ${fmtBytes(limBytes)}</span>
+              </td>
+              <td><span class="badge ${pct >= 100 ? 'danger' : 'warn'}">${actLabel}</span></td>
+              <td><button type="button" class="btn danger" onclick="removeCap(${i})">Remove</button></td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">No metered data limits set</td></tr>';
+      }
+    }
+
+    // Metered Cap Form
+    document.getElementById('capScope').addEventListener('change', e => {
+      const v = e.target.value;
+      const appInp = document.getElementById('capApp');
+      const drvSel = document.getElementById('capDriver');
+      appInp.style.display = (v === 'app' || v === 'app-driver') ? '' : 'none';
+      appInp.required = (v === 'app' || v === 'app-driver');
+      drvSel.style.display = (v === 'driver' || v === 'app-driver') ? '' : 'none';
+    });
+
+    async function saveCaps(dataCaps) {
+      await api('/api/caps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataCaps })
+      });
+      toast('Metered limit updated');
+      await loadStatus();
+      renderUsageAndCaps(state.status, true);
+    }
+
+    document.getElementById('addCapForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const scope = document.getElementById('capScope').value;
+      let app = document.getElementById('capApp').value.trim();
+      if ((scope === 'app' || scope === 'app-driver') && app && !app.toLowerCase().endsWith('.exe')) app += '.exe';
+      const driver = document.getElementById('capDriver').value;
+      const amt = Number(document.getElementById('capAmount').value);
+      const unit = document.getElementById('capUnit').value;
+      const limitMB = unit === 'GB' ? amt * 1024 : amt;
+      const period = document.getElementById('capPeriod').value;
+      const onLimit = document.getElementById('capAction').value;
+
+      const caps = structuredClone(state.status?.settings?.dataCaps || []);
+      caps.push({ id: `cap-${Date.now()}`, scope, app, driver, limitMB, period, onLimit, enabled: true });
+      document.getElementById('capAmount').value = '';
+      saveCaps(caps);
+    });
+
+    window.toggleCap = (i, en) => {
+      const caps = structuredClone(state.status.settings.dataCaps || []);
+      caps[i].enabled = en;
+      saveCaps(caps);
+    };
+    window.removeCap = (i) => {
+      const caps = structuredClone(state.status.settings.dataCaps || []);
+      caps.splice(i, 1);
+      saveCaps(caps);
+    };
+
+    // App Rules (Clean 2-Column Target Network + Fallback Mode)
+    function parseAppMode(mode) {
+      if (!mode || mode === 'auto') return { target: 'any', fallback: 'fallback' };
+      if (mode === 'wifi-out') return { target: 'wifi-out', fallback: 'fallback' };
+      if (mode.startsWith('auto:')) return { target: mode.slice(5), fallback: 'fallback' };
+      return { target: mode, fallback: 'strict' };
+    }
+
+    function buildAppMode(target, fallback) {
+      if (target === 'wifi-out') return 'wifi-out';
+      if (target === 'any') return 'auto';
+      return fallback === 'strict' ? target : `auto:${target}`;
+    }
+
+    function renderApps(apps, settings) {
+      const tbody = document.getElementById('appsBody');
+      if (tbody.contains(document.activeElement)) return;
+      const drivers = (settings?.drivers || []).filter(d => d.enabled);
+
+      tbody.innerHTML = apps.map((app, i) => {
+        const { target, fallback } = parseAppMode(app.mode);
+        const isMain = target === 'wifi-out';
+        const isAutoFallback = !isMain && fallback === 'fallback';
+
+        const targetOptions = [
+          `<option value="any" ${target === 'any' ? 'selected' : ''}>Any Split Network (by priority)</option>`,
+          ...drivers.map(d => `<option value="${d.id}" ${target === d.id ? 'selected' : ''}>${d.label || d.id} (${d.interfaceName})</option>`),
+          `<option value="wifi-out" ${isMain ? 'selected' : ''}>Main Internet (${settings?.primaryInterface || 'Wi-Fi'})</option>`
+        ].join('');
+
+        const fallbackCell = isMain
+          ? `<span style="color:var(--muted);font-size:0.8rem">Always on Main</span>`
+          : `<select onchange="updateAppRule(${i}, '${target}', this.value)">
+               <option value="fallback" ${fallback === 'fallback' ? 'selected' : ''}>Use Main Internet</option>
+               <option value="strict" ${fallback === 'strict' ? 'selected' : ''}>Block Traffic (Strict)</option>
+             </select>`;
+
+        const pingCell = (drivers.length >= 1 && isAutoFallback)
+          ? `<div class="row" style="gap:5px">
+               <input type="number" min="0" max="2000" value="${app.pingThresholdMs || 0}" placeholder="Off" onchange="changeAppPing(${i}, 'pingThresholdMs', Number(this.value))" title="Ping threshold in ms (0 = off)" style="width:72px;padding:5px 7px" />
+               <select onchange="changeAppPing(${i}, 'pingAction', this.value)" style="padding:5px 26px 5px 8px">
+                 <option value="notify" ${(app.pingAction || 'notify') === 'notify' ? 'selected' : ''}>Notify (Safe)</option>
+                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Switch (Kicks Games)</option>
+               </select>
+             </div>`
+          : `<span style="color:var(--muted);font-size:0.8rem">—</span>`;
+
+        return `
+          <tr>
+            <td><input type="checkbox" ${app.enabled ? 'checked' : ''} onchange="toggleApp(${i}, this.checked)" /></td>
+            <td class="mono"><strong>${app.name}</strong></td>
+            <td><select onchange="updateAppRule(${i}, this.value, '${fallback}')">${targetOptions}</select></td>
+            <td>${fallbackCell}</td>
+            <td>${pingCell}</td>
+            <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
+          </tr>`;
+      }).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">No custom app rules — all apps use Main Internet</td></tr>';
+    }
+
+    async function saveApps(apps) {
+      await api('/api/apps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apps })
+      });
+      toast('App rules saved');
+      loadStatus();
+    }
+
+    window.updateAppRule = (i, target, fallback) => {
+      const apps = structuredClone(state.status.settings.apps);
+      if (target === 'any') fallback = 'fallback';
+      apps[i].mode = buildAppMode(target, fallback);
+      saveApps(apps);
+    };
+    window.toggleApp = (i, en) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps[i].enabled = en;
+      saveApps(apps);
+    };
+    window.changeAppPing = (i, key, val) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps[i][key] = val;
+      saveApps(apps);
+    };
+    window.removeApp = (i) => {
+      const apps = structuredClone(state.status.settings.apps);
+      apps.splice(i, 1);
+      saveApps(apps);
+    };
+
+    document.getElementById('addAppForm').addEventListener('submit', e => {
+      e.preventDefault();
+      let name = document.getElementById('newAppName').value.trim();
+      if (!name) return;
+      if (!name.toLowerCase().endsWith('.exe')) name += '.exe';
+      const target = document.getElementById('newAppTarget').value;
+      const fallback = document.getElementById('newAppFallback').value;
+      const apps = structuredClone(state.status?.settings?.apps || []);
+      if (apps.some(a => a.name.toLowerCase() === name.toLowerCase())) {
+        toast(`${name} already has a rule`);
+        return;
+      }
+      apps.push({ name, mode: buildAppMode(target, fallback), enabled: true });
+      document.getElementById('newAppName').value = '';
+      saveApps(apps);
+    });
+
+    // Networks & Priority Order
     function adapterOptionsHtml(selectedName) {
       const names = state.adapters.map(a => a.name);
       const isKnown = names.includes(selectedName);
       const opts = state.adapters.map(a =>
         `<option value="${a.name}" ${a.name === selectedName ? 'selected' : ''}>${a.name} — ${a.description} (${a.status})</option>`
       ).join('');
-      return `${opts}<option value="__custom__" ${!isKnown ? 'selected' : ''}>Custom (type manually)...</option>`;
+      return `${opts}<option value="__custom__" ${!isKnown ? 'selected' : ''}>Custom adapter name...</option>`;
     }
 
     function syncPrimaryDropdown() {
@@ -661,13 +1341,13 @@
       const inp = document.getElementById('primaryInterface');
       const cur = inp.value || state.status?.settings?.primaryInterface || 'Wi-Fi';
       sel.innerHTML = adapterOptionsHtml(cur);
-      inp.style.display = sel.value === '__custom__' ? 'block' : 'none';
+      inp.style.display = sel.value === '__custom__' ? '' : 'none';
     }
 
     document.getElementById('primarySelect').addEventListener('change', e => {
       const inp = document.getElementById('primaryInterface');
       if (e.target.value === '__custom__') {
-        inp.style.display = 'block';
+        inp.style.display = '';
         inp.focus();
       } else {
         inp.style.display = 'none';
@@ -681,52 +1361,63 @@
         <div class="panel" style="margin:0;background:var(--surface-2)">
           <div class="toolbar" style="margin-bottom:10px">
             <div class="row">
-              <label class="row" style="font-size:0.85rem;font-weight:600">
+              <span class="badge phone">Priority #${i + 1}</span>
+              <label class="row" style="font-size:0.84rem;font-weight:600">
                 <input type="checkbox" ${d.enabled ? 'checked' : ''} onchange="updateDriver(${i},'enabled',this.checked)" />
                 Enabled
               </label>
-              <span class="badge phone">${d.id}</span>
             </div>
-            <button type="button" class="btn danger" onclick="removeDriver(${i})">Remove</button>
+            <div class="row">
+              <button type="button" class="icon-btn" ${i === 0 ? 'disabled' : ''} onclick="moveDriver(${i}, -1)" title="Higher priority">↑</button>
+              <button type="button" class="icon-btn" ${i === state.driversDraft.length - 1 ? 'disabled' : ''} onclick="moveDriver(${i}, 1)" title="Lower priority">↓</button>
+              <button type="button" class="btn danger" onclick="removeDriver(${i})">Remove</button>
+            </div>
           </div>
           <div class="grid-2">
             <div class="field">
-              <label>Profile Label</label>
+              <label>Display Name</label>
               <input type="text" value="${d.label || ''}" oninput="updateDriver(${i},'label',this.value)" placeholder="e.g. Phone USB" />
             </div>
             <div class="field">
-              <label>Outbound Tag ID</label>
-              <input type="text" class="mono" value="${d.id || ''}" oninput="updateDriver(${i},'id',this.value)" placeholder="e.g. phone-out" />
-            </div>
-            <div class="field">
-              <label>Target Adapter (choose or type manually)</label>
-              <select onchange="onDriverAdapterSelect(${i}, this)">
-                ${adapterOptionsHtml(d.interfaceName || '')}
-              </select>
+              <label>Windows Adapter</label>
+              <select onchange="onDriverAdapterSelect(${i}, this)">${adapterOptionsHtml(d.interfaceName || '')}</select>
               <input type="text" id="drvCustom_${i}" value="${d.interfaceName || ''}" oninput="updateDriver(${i},'interfaceName',this.value)"
-                placeholder="Custom adapter name" style="display:${state.adapters.some(a => a.name === d.interfaceName) ? 'none' : 'block'}" />
-            </div>
-            <div class="field">
-              <label>IPv4 Metric</label>
-              <input type="number" min="1" max="9999" value="${d.metric || 100}" oninput="updateDriver(${i},'metric',Number(this.value))" />
+                placeholder="Adapter name (e.g. PhoneUSB)" style="display:${state.adapters.some(a => a.name === d.interfaceName) ? 'none' : ''}" />
             </div>
           </div>
-          <div class="field">
-            <label>Auto-Detect Driver Description Regex (leave empty to use selected adapter directly)</label>
-            <input type="text" class="mono" id="drvPat_${i}" value="${d.driverPattern || ''}" oninput="updateDriver(${i},'driverPattern',this.value)" />
-            <div class="presets">
-              ${DRIVER_PRESETS.map(p => `<button type="button" class="preset-btn" onclick="setDriverPattern(${i}, '${p.pattern.replace(/'/g, "\\'")}')">${p.label}</button>`).join('')}
+          <details class="adv">
+            <summary>Auto-Rename USB Driver &amp; Advanced Settings</summary>
+            <div style="margin-top:10px">
+              <div class="field">
+                <label>USB Driver Match Regex (auto-renames new USB ports to the adapter name above; leave empty for fixed LAN)</label>
+                <input type="text" class="mono" id="drvPat_${i}" value="${d.driverPattern || ''}" oninput="updateDriver(${i},'driverPattern',this.value)" />
+                <div class="presets">
+                  ${DRIVER_PRESETS.map(p => `<button type="button" class="preset-btn" onclick="setDriverPattern(${i}, '${p.pattern.replace(/'/g, "\\'")}')">${p.label}</button>`).join('')}
+                </div>
+              </div>
+              <div class="row" style="gap:14px;margin-top:8px">
+                <label class="row"><input type="checkbox" ${d.autoDetect ? 'checked' : ''} onchange="updateDriver(${i},'autoDetect',this.checked)" /> Include in Auto-Plug detection</label>
+                <label class="row"><input type="checkbox" ${d.disableIpv6 ? 'checked' : ''} onchange="updateDriver(${i},'disableIpv6',this.checked)" /> Disable IPv6 on adapter</label>
+                <label class="row">Outbound ID: <input type="text" class="mono" value="${d.id || ''}" oninput="updateDriver(${i},'id',this.value)" style="width:120px;padding:4px 7px" /></label>
+                <label class="row">Metric: <input type="number" min="1" max="9999" value="${d.metric || (100 + i * 10)}" oninput="updateDriver(${i},'metric',Number(this.value))" style="width:80px;padding:4px 7px" /></label>
+              </div>
             </div>
-          </div>
-          <div class="row" style="font-size:0.84rem;color:var(--muted)">
-            <label class="row"><input type="checkbox" ${d.autoDetect ? 'checked' : ''} onchange="updateDriver(${i},'autoDetect',this.checked)" /> Auto-Switch when connected</label>
-            <label class="row"><input type="checkbox" ${d.disableIpv6 ? 'checked' : ''} onchange="updateDriver(${i},'disableIpv6',this.checked)" /> Disable IPv6 on adapter</label>
-          </div>
+          </details>
         </div>
-      `).join('') || '<div style="color:var(--muted)">No additional driver profiles configured. Click "+ Add Driver Profile" to add one.</div>';
+      `).join('') || '<div style="color:var(--muted)">No split networks configured. Click "+ Add Split Network" to add Phone USB or a second adapter.</div>';
     }
 
-    window.updateDriver = (i, key, val) => { state.driversDraft[i][key] = val; };
+    window.updateDriver = (i, k, v) => { state.driversDraft[i][k] = v; };
+    window.moveDriver = (i, dir) => {
+      const j = i + dir;
+      if (j < 0 || j >= state.driversDraft.length) return;
+      const tmp = state.driversDraft[i];
+      state.driversDraft[i] = state.driversDraft[j];
+      state.driversDraft[j] = tmp;
+      // Keep metrics aligned with priority order automatically
+      state.driversDraft.forEach((d, idx) => { d.metric = 100 + idx * 10; });
+      renderDriverProfiles();
+    };
     window.setDriverPattern = (i, pat) => {
       state.driversDraft[i].driverPattern = pat;
       const el = document.getElementById(`drvPat_${i}`);
@@ -735,7 +1426,7 @@
     window.onDriverAdapterSelect = (i, sel) => {
       const custom = document.getElementById(`drvCustom_${i}`);
       if (sel.value === '__custom__') {
-        custom.style.display = 'block';
+        custom.style.display = '';
         custom.focus();
       } else {
         custom.style.display = 'none';
@@ -751,10 +1442,10 @@
     document.getElementById('addDriverBtn').addEventListener('click', () => {
       const idx = state.driversDraft.length + 1;
       state.driversDraft.push({
-        id: `driver-${idx}-out`,
-        label: `Driver ${idx}`,
-        interfaceName: 'Ethernet',
-        metric: 100 + idx * 10,
+        id: `net-${idx}-out`,
+        label: `Split Network ${idx}`,
+        interfaceName: state.adapters[0]?.name || 'Ethernet',
+        metric: 100 + (idx - 1) * 10,
         driverPattern: '',
         disableIpv6: false,
         autoDetect: true,
@@ -771,223 +1462,53 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ primaryInterface, primaryMetric, drivers: state.driversDraft })
       });
-      toast('Driver profiles saved & sing-box reloaded');
+      toast('Networks saved & routing reloaded');
       await loadStatus();
       await loadAdapters();
     });
 
-    function syncModeControls(settings) {
-      const drivers = (settings.drivers || []).filter(d => d.enabled);
-      const group = document.getElementById('routeModeGroup');
-      const manual = settings.manualRoute || 'auto';
-      const btns = [
-        { route: 'auto', label: 'Auto' },
-        ...drivers.map(d => ({ route: d.id, label: d.label || d.id })),
-        { route: 'wifi-out', label: 'Primary' }
-      ];
-      group.innerHTML = btns.map(b =>
-        `<button type="button" class="${manual === b.route ? 'active' : ''}" onclick="setRouteMode('${b.route}')">${b.label}</button>`
-      ).join('');
-
-      const autoPlugBtn = document.getElementById('autoPlugBtn');
-      const autoOn = settings.autoSwitch !== false;
-      autoPlugBtn.textContent = autoOn ? 'Auto-Plug: ON' : 'Auto-Plug: OFF';
-      autoPlugBtn.className = autoOn ? 'btn' : 'btn secondary';
-
-      const addSel = document.getElementById('newAppMode');
-      const curAdd = addSel.value;
-      addSel.innerHTML = [
-        `<option value="auto">Auto-Switch → Any active driver</option>`,
-        ...drivers.map(d => `<option value="auto:${d.id}">Auto-Switch → ${d.label || d.id} (${d.interfaceName})</option>`),
-        ...drivers.map(d => `<option value="${d.id}">Always → ${d.label || d.id} (${d.interfaceName})</option>`),
-        `<option value="wifi-out">Always → Primary (${settings.primaryInterface})</option>`
-      ].join('');
-      if (curAdd) addSel.value = curAdd;
-
-      const outFilter = document.getElementById('connOutboundFilter');
-      const curOut = outFilter.value;
-      outFilter.innerHTML = [
-        `<option value="">All Outbounds</option>`,
-        ...drivers.map(d => `<option value="${d.id}">${d.id} only</option>`),
-        `<option value="wifi-out">wifi-out only</option>`
-      ].join('');
-      if (curOut) outFilter.value = curOut;
-    }
-
-    window.setRouteMode = async (route) => {
-      await api('/api/route', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ manualRoute: route })
-      });
-      toast(`Route mode set to ${route}`);
-      loadStatus();
-    };
-
-    window.engineAction = async (action) => {
-      if (action === 'stop' && !confirm('Stop sing-box routing engine? Traffic will bypass AppRoute until started again.')) return;
-      await api('/api/engine', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action })
-      });
-      toast(`Engine ${action} requested`);
-      setTimeout(loadStatus, 1200);
-    };
-
-    function renderUsage(s, force = false) {
-      const u = s.usage;
-      if (!u) return;
-      if (state.usagePaused && !force) return;
-      const usagePanel = document.getElementById('panel-usage');
-      if (!force && usagePanel.matches(':hover') && state.usageRenderedOnce) return;
-      state.usageRenderedOnce = true;
-
-      document.getElementById('usageDateLabel').textContent = `${u.date || ''} (Month: ${fmtBytes(u.monthlyBytes || 0)})`;
-
-      const lat = u.latencies || {};
-      const byDrv = u.byDriver || {};
-      const allKeys = Array.from(new Set(['wifi-out', ...(s.settings?.drivers || []).map(d => d.id), ...Object.keys(byDrv)]));
-
-      // SVG Donut Chart
-      const palette = { 'wifi-out': '#22c55e', 'phone-out': '#06b6d4' };
-      const extraColors = ['#f59e0b', '#8b5cf6', '#ec4899', '#3b82f6'];
-      let colorIdx = 0;
-      const getCol = k => palette[k] || extraColors[colorIdx++ % extraColors.length];
-      const totalDrvBytes = allKeys.reduce((acc, k) => acc + (byDrv[k] || 0), 0);
-      const svg = document.getElementById('usagePieSvg');
-      const legend = document.getElementById('usagePieLegend');
-
-      if (totalDrvBytes <= 0) {
-        svg.innerHTML = `<circle cx="60" cy="60" r="44" fill="none" stroke="var(--border)" stroke-width="18"/><text x="60" y="64" text-anchor="middle" fill="var(--muted)" font-size="11">0 B</text>`;
-        legend.innerHTML = '<span style="color:var(--muted)">No traffic recorded yet</span>';
-      } else {
-        const r = 44, circ = 2 * Math.PI * r;
-        let offset = 0;
-        const segments = [];
-        const legItems = [];
-        allKeys.forEach(k => {
-          const val = byDrv[k] || 0;
-          if (val <= 0) return;
-          const pct = val / totalDrvBytes;
-          const dash = pct * circ;
-          const col = getCol(k);
-          segments.push(`<circle cx="60" cy="60" r="${r}" fill="none" stroke="${col}" stroke-width="18" stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 60 60)"/>`);
-          offset += dash;
-          legItems.push(`<div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:${col};display:inline-block"></span><span class="mono">${k}</span></span><span class="mono">${(pct * 100).toFixed(1)}% (${fmtBytes(val)})</span></div>`);
-        });
-        svg.innerHTML = segments.join('') + `<text x="60" y="64" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">${fmtBytes(totalDrvBytes)}</text>`;
-        legend.innerHTML = legItems.join('');
-      }
-
-      document.getElementById('usageDriversBody').innerHTML = allKeys.map(k => {
-        const ms = lat[k];
-        const pingBadge = ms ? `<span class="badge ${ms < 90 ? 'wifi' : 'warn'}">${ms} ms</span>` : '<span style="color:var(--muted)">—</span>';
-        return `<tr>
-          <td class="mono">${k}</td>
-          <td>${pingBadge}</td>
-          <td class="mono">${fmtBytes(byDrv[k] || 0)}</td>
-        </tr>`;
-      }).join('');
-
-      const byApp = u.byAppDriver || {};
-      const groupBy = document.getElementById('usageGroupBy').value;
-      const sortBy = document.getElementById('usageSortBy').value;
-      const head = document.getElementById('usageAppHead');
-      const body = document.getElementById('usageAppDriversBody');
-
-      const parsed = Object.entries(byApp).map(([key, bytes]) => {
-        const [app, drv] = key.split('|');
-        return { app: app || '(system)', drv: drv || 'wifi-out', bytes: bytes || 0 };
-      });
-
-      if (groupBy === 'app') {
-        head.innerHTML = '<tr><th>Application</th><th>Drivers Breakdown</th><th>Total Used</th></tr>';
-        const map = {};
-        parsed.forEach(x => {
-          if (!map[x.app]) map[x.app] = { app: x.app, total: 0, drivers: {} };
-          map[x.app].total += x.bytes;
-          map[x.app].drivers[x.drv] = (map[x.app].drivers[x.drv] || 0) + x.bytes;
-        });
-        const list = Object.values(map).sort((a, b) => sortBy === 'app-asc' ? a.app.localeCompare(b.app) : b.total - a.total);
-        body.innerHTML = list.map(g => {
-          const pills = Object.entries(g.drivers).map(([d, b]) =>
-            `<span class="badge ${d !== 'wifi-out' ? 'phone' : 'wifi'}" style="margin-right:4px">${d}: ${fmtBytes(b)}</span>`
-          ).join('');
-          return `<tr><td><strong>${g.app}</strong></td><td>${pills}</td><td class="mono">${fmtBytes(g.total)}</td></tr>`;
-        }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
-      } else if (groupBy === 'driver') {
-        head.innerHTML = '<tr><th>Driver / Outbound</th><th>Top Applications</th><th>Total Used</th></tr>';
-        const map = {};
-        parsed.forEach(x => {
-          if (!map[x.drv]) map[x.drv] = { drv: x.drv, total: 0, apps: [] };
-          map[x.drv].total += x.bytes;
-          map[x.drv].apps.push(x);
-        });
-        const list = Object.values(map).sort((a, b) => sortBy === 'driver-asc' ? a.drv.localeCompare(b.drv) : b.total - a.total);
-        body.innerHTML = list.map(g => {
-          const topApps = g.apps.sort((a, b) => b.bytes - a.bytes).slice(0, 6).map(a =>
-            `<span class="mono" style="margin-right:8px">${a.app} (${fmtBytes(a.bytes)})</span>`
-          ).join('');
-          return `<tr><td><span class="badge ${g.drv !== 'wifi-out' ? 'phone' : 'wifi'}">${g.drv}</span></td><td style="font-size:0.8rem">${topApps}</td><td class="mono">${fmtBytes(g.total)}</td></tr>`;
-        }).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
-      } else {
-        head.innerHTML = '<tr><th>Application</th><th>Driver / Outbound</th><th>Total Used</th></tr>';
-        parsed.sort((a, b) => {
-          if (sortBy === 'app-asc') return a.app.localeCompare(b.app);
-          if (sortBy === 'driver-asc') return a.drv.localeCompare(b.drv) || (b.bytes - a.bytes);
-          return b.bytes - a.bytes;
-        });
-        body.innerHTML = parsed.map(x => `<tr>
-          <td><strong>${x.app}</strong></td>
-          <td><span class="badge ${x.drv !== 'wifi-out' ? 'phone' : 'wifi'}">${x.drv}</span></td>
-          <td class="mono">${fmtBytes(x.bytes)}</td>
-        </tr>`).join('') || '<tr><td colspan="3" style="color:var(--muted);text-align:center">No usage recorded yet today</td></tr>';
-      }
-
-      const banner = document.getElementById('pingAdvisorBanner');
-      const advice = u.pingAdvice || [];
-      if (advice.length > 0) {
-        const a = advice[0];
-        banner.style.display = 'flex';
-        banner.style.alignItems = 'center';
-        banner.style.justifyContent = 'space-between';
-        banner.style.gap = '12px';
-        banner.innerHTML = `
-          <div>
-            <strong>Ping Advisor:</strong> <code>${a.app}</code> on <code>${a.currentOut}</code> is <strong>${a.currentMs} ms</strong> (threshold ${a.thresholdMs} ms), while <code>${a.bestOut}</code> is <strong>${a.bestMs} ms</strong>.
-            <span style="color:var(--muted);font-size:0.82rem">(Note: switching resets active sockets and can disconnect active game matches.)</span>
-          </div>
-          <button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch to ${a.bestOut}</button>
-        `;
-      } else {
-        banner.style.display = 'none';
-      }
-    }
+    // Live Polling
+    let lastSocketCounts = {};
 
     async function loadStatus() {
       try {
         const s = await api('/api/status');
         state.status = s;
+
         const badge = document.getElementById('routeBadge');
-        badge.textContent = s.currentRoute;
+        badge.textContent = netLabel(s.currentRoute, s.settings);
         badge.className = 'badge ' + (s.currentRoute !== 'wifi-out' ? 'phone' : 'wifi');
 
-        document.getElementById('sbPid').textContent = s.singBoxPid || 'stopped';
-        document.getElementById('sbDot').className = 'dot ' + (s.singBoxPid ? 'up' : 'down');
-
-        document.getElementById('priLabel').textContent = `${s.settings.primaryInterface}: ${s.primaryStatus}`;
-        document.getElementById('priDot').className = 'dot ' + (s.primaryStatus === 'Up' ? 'up' : 'down');
-
-        document.getElementById('secLabel').textContent = `${s.settings.secondaryInterface}: ${s.secondaryStatus}`;
-        document.getElementById('secDot').className = 'dot ' + (s.secondaryStatus === 'Up' ? 'phone' : 'warn');
-
-        syncModeControls(s.settings);
+        renderEngineControls(s);
+        syncControls(s.settings);
+        renderNetworkCards(s, lastSocketCounts);
         renderApps(s.settings.apps || [], s.settings);
-        renderUsage(s);
+        if (state.activeTab === 'usage') renderUsageAndCaps(s, false);
 
-        if (state.driversDraft.length === 0) {
-          state.driversDraft = structuredClone(s.settings.drivers || []);
+        // Banners
+        const pingBanner = document.getElementById('pingAdvisorBanner');
+        const advice = s.usage?.pingAdvice || [];
+        if (advice.length > 0) {
+          const a = advice[0];
+          pingBanner.style.display = 'flex';
+          pingBanner.style.alignItems = 'center';
+          pingBanner.style.justifyContent = 'space-between';
+          pingBanner.innerHTML = `<div><strong>Ping Advisor:</strong> <code>${a.app}</code> is at <strong>${a.currentMs} ms</strong> on ${netLabel(a.currentOut, s.settings)}, while <strong>${netLabel(a.bestOut, s.settings)}</strong> is <strong>${a.bestMs} ms</strong>.</div><button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch Now</button>`;
+        } else {
+          pingBanner.style.display = 'none';
+        }
+
+        const capBanner = document.getElementById('capAlertBanner');
+        const alerts = s.usage?.capAlerts || [];
+        if (alerts.length > 0) {
+          capBanner.style.display = 'block';
+          capBanner.innerHTML = `<strong>Metered Limit Reached:</strong> ` + alerts.map(x => `${x.app || netLabel(x.driver, s.settings)} (${fmtBytes(x.used)} / ${fmtBytes(x.limit)})`).join(' · ');
+        } else {
+          capBanner.style.display = 'none';
+        }
+
+        if (state.driversDraft.length === 0 && (s.settings.drivers || []).length > 0) {
+          state.driversDraft = structuredClone(s.settings.drivers);
         }
         if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
           document.getElementById('primaryInterface').value = s.settings.primaryInterface || 'Wi-Fi';
@@ -1002,150 +1523,51 @@
       try {
         const data = await api('/api/connections');
         const conns = data.connections || [];
+        const counts = {};
+        conns.forEach(c => {
+          const out = (c.chains || []).find(x => x && x !== 'discord-route' && !x.startsWith('auto-')) || 'wifi-out';
+          counts[out] = (counts[out] || 0) + 1;
+        });
+        lastSocketCounts = counts;
+        if (state.status) renderNetworkCards(state.status, counts);
+
         const filter = document.getElementById('connFilter').value.trim().toLowerCase();
         const outFilter = document.getElementById('connOutboundFilter').value;
-
-        let secCount = 0, wifiCount = 0;
-        let secDown = 0, secUp = 0, wifiDown = 0, wifiUp = 0;
-        conns.forEach(c => {
-          const ch = (c.chains || []).join(' ');
-          if (ch && !ch.startsWith('wifi-out')) {
-            secCount++;
-            secDown += c.download || 0;
-            secUp += c.upload || 0;
-          } else {
-            wifiCount++;
-            wifiDown += c.download || 0;
-            wifiUp += c.upload || 0;
-          }
-        });
-
-        document.getElementById('statTotal').textContent = conns.length;
-        document.getElementById('statPhone').textContent = secCount;
-        document.getElementById('statPhoneBytes').textContent = `${fmtBytes(secDown)} / ${fmtBytes(secUp)}`;
-        document.getElementById('statWifi').textContent = wifiCount;
-        document.getElementById('statWifiBytes').textContent = `${fmtBytes(wifiDown)} / ${fmtBytes(wifiUp)}`;
-        document.getElementById('statTraffic').textContent = `${fmtBytes(data.downloadTotal)} / ${fmtBytes(data.uploadTotal)}`;
 
         const rows = conns.filter(c => {
           const path = (c.metadata?.processPath || c.metadata?.process || '').toLowerCase();
           const dst = `${c.metadata?.destinationIP}:${c.metadata?.destinationPort}`.toLowerCase();
-          const ch = (c.chains || []).join(' -> ').toLowerCase();
-          if (outFilter && !ch.includes(outFilter.toLowerCase())) return false;
-          if (filter && !path.includes(filter) && !dst.includes(filter) && !ch.includes(filter)) return false;
+          const out = (c.chains || []).find(x => x && x !== 'discord-route' && !x.startsWith('auto-')) || 'wifi-out';
+          if (outFilter && out !== outFilter) return false;
+          if (filter && !path.includes(filter) && !dst.includes(filter)) return false;
           return true;
         });
 
+        document.getElementById('connCountLabel').textContent = `${rows.length} socket${rows.length === 1 ? '' : 's'}`;
         const tbody = document.getElementById('connBody');
         tbody.innerHTML = rows.map(c => {
           const fullPath = c.metadata?.processPath || c.metadata?.process || '(system)';
           const app = fullPath.split('\\').pop() || '(system)';
           const dst = `${c.metadata?.destinationIP || ''}:${c.metadata?.destinationPort || ''}`;
-          const chains = (c.chains || []).join(' → ');
-          const isSec = chains && !chains.startsWith('wifi-out');
+          const out = (c.chains || []).find(x => x && x !== 'discord-route' && !x.startsWith('auto-')) || 'wifi-out';
+          const isSec = out !== 'wifi-out';
           return `<tr>
             <td title="${fullPath}"><strong>${app}</strong></td>
             <td class="mono">${(c.metadata?.network || '').toUpperCase()}</td>
             <td class="mono">${dst}</td>
-            <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${chains || 'direct'}</span></td>
-            <td class="mono">${c.rule || ''}</td>
+            <td><span class="badge ${isSec ? 'phone' : 'wifi'}">${netLabel(out, state.status?.settings)}</span></td>
             <td class="mono">${fmtBytes(c.download)} / ${fmtBytes(c.upload)}</td>
-            <td><button class="btn danger" title="Close this socket immediately (app will reconnect on the current route)" onclick="killConn('${c.id}')">Kill</button></td>
+            <td><button class="btn danger" title="Close socket immediately" onclick="killConn('${c.id}')">Close</button></td>
           </tr>`;
-        }).join('') || '<tr><td colspan="7" style="color:var(--muted);text-align:center">No matching active connections</td></tr>';
+        }).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">No active sockets matching filter</td></tr>';
       } catch {}
     }
 
-    async function killConn(id) {
+    window.killConn = async (id) => {
       await api(`/api/connections/${id}`, { method: 'DELETE' });
-      toast('Connection closed');
+      toast('Socket closed');
       loadConnections();
-    }
-
-    function renderApps(apps, settings) {
-      const tbody = document.getElementById('appsBody');
-      if (tbody.contains(document.activeElement)) return;
-      const drivers = (settings?.drivers || []).filter(d => d.enabled);
-      const multiDriver = drivers.length >= 1;
-      document.getElementById('pingNoticeBox').style.display = multiDriver ? 'block' : 'none';
-      tbody.innerHTML = apps.map((app, i) => {
-        const isAuto = !app.mode || app.mode === 'auto' || app.mode.startsWith('auto:');
-        const pingCell = (multiDriver && isAuto)
-          ? `<div class="row" style="gap:6px">
-               <input type="number" min="0" max="2000" value="${app.pingThresholdMs || 0}" onchange="changeAppPing(${i}, 'pingThresholdMs', Number(this.value))"
-                 title="Latency threshold in ms (0 = disabled)" style="width:76px;padding:4px 7px" />
-               <select onchange="changeAppPing(${i}, 'pingAction', this.value)" title="Notify only is safe for games; Auto-Switch drops active sockets and will kick from multiplayer games" style="padding:4px 7px">
-                 <option value="notify" ${(app.pingAction || 'notify') === 'notify' ? 'selected' : ''}>Notify only (safe)</option>
-                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Auto-switch (kicks games!)</option>
-               </select>
-             </div>`
-          : `<span style="color:var(--muted);font-size:0.8rem">Single profile (N/A)</span>`;
-        return `
-        <tr>
-          <td><input type="checkbox" ${app.enabled ? 'checked' : ''} onchange="toggleApp(${i}, this.checked)" /></td>
-          <td class="mono">${app.name}</td>
-          <td>
-            <select onchange="changeAppMode(${i}, this.value)">
-              <option value="auto" ${app.mode === 'auto' ? 'selected' : ''}>Auto-Switch → Any active driver</option>
-              ${drivers.map(d => `<option value="auto:${d.id}" ${app.mode === 'auto:' + d.id ? 'selected' : ''}>Auto-Switch → ${d.label || d.id} (${d.interfaceName})</option>`).join('')}
-              ${drivers.map(d => `<option value="${d.id}" ${app.mode === d.id ? 'selected' : ''}>Always → ${d.label || d.id} (${d.interfaceName})</option>`).join('')}
-              <option value="wifi-out" ${app.mode === 'wifi-out' ? 'selected' : ''}>Always → Primary (${settings?.primaryInterface || 'Wi-Fi'})</option>
-            </select>
-          </td>
-          <td>${pingCell}</td>
-          <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
-        </tr>
-      `;
-      }).join('');
-    }
-
-    window.changeAppPing = (i, key, val) => {
-      const apps = structuredClone(state.status.settings.apps);
-      apps[i][key] = val;
-      saveApps(apps);
     };
-
-    async function saveApps(apps) {
-      await api('/api/apps', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apps })
-      });
-      toast('Applications updated & sing-box reloaded');
-      loadStatus();
-    }
-
-    window.toggleApp = (i, enabled) => {
-      const apps = structuredClone(state.status.settings.apps);
-      apps[i].enabled = enabled;
-      saveApps(apps);
-    };
-    window.changeAppMode = (i, mode) => {
-      const apps = structuredClone(state.status.settings.apps);
-      apps[i].mode = mode;
-      saveApps(apps);
-    };
-    window.removeApp = (i) => {
-      const apps = structuredClone(state.status.settings.apps);
-      apps.splice(i, 1);
-      saveApps(apps);
-    };
-
-    document.getElementById('addAppForm').addEventListener('submit', e => {
-      e.preventDefault();
-      let name = document.getElementById('newAppName').value.trim();
-      if (!name) return;
-      if (!name.toLowerCase().endsWith('.exe')) name += '.exe';
-      const mode = document.getElementById('newAppMode').value;
-      const apps = structuredClone(state.status?.settings?.apps || []);
-      if (apps.some(a => a.name.toLowerCase() === name.toLowerCase())) {
-        toast(`${name} is already in the list`);
-        return;
-      }
-      apps.push({ name, mode, enabled: true });
-      document.getElementById('newAppName').value = '';
-      saveApps(apps);
-    });
 
     async function loadProcesses() {
       try {
@@ -1165,7 +1587,6 @@
             <td><strong>${a.name}</strong></td>
             <td>${a.description}</td>
             <td><span class="badge ${a.status === 'Up' ? 'wifi' : 'warn'}">${a.status}</span></td>
-            <td class="mono">${a.ifIndex}</td>
             <td class="mono">${a.metric ?? '—'}</td>
           </tr>
         `).join('');
@@ -1175,32 +1596,44 @@
     async function loadLogs() {
       try {
         const data = await api('/api/logs');
+        const fmt = arr => (arr || []).map(l => typeof l === 'string' ? l : (l?.value ?? JSON.stringify(l))).join('\n');
         const rBox = document.getElementById('routerLogBox');
         const sBox = document.getElementById('sbLogBox');
-        const fmtLog = arr => (arr || []).map(l => typeof l === 'string' ? l : (l?.value ?? JSON.stringify(l))).join('\n');
-        rBox.textContent = fmtLog(data.router) || '(no router logs yet)';
-        sBox.textContent = fmtLog(data.singBox) || '(no sing-box logs yet)';
+        rBox.textContent = fmt(data.router) || '(no router logs yet)';
+        sBox.textContent = fmt(data.singBox) || '(no sing-box logs yet)';
         rBox.scrollTop = rBox.scrollHeight;
         sBox.scrollTop = sBox.scrollHeight;
       } catch {}
     }
 
+    // Event Wiring
+    document.querySelectorAll('#usagePeriodGroup button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#usagePeriodGroup button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.usagePeriod = btn.dataset.period;
+        if (state.status) renderUsageAndCaps(state.status, true);
+      });
+    });
+
+    document.getElementById('usageSearch').addEventListener('input', () => state.status && renderUsageAndCaps(state.status, true));
+    document.getElementById('usageDriverFilter').addEventListener('change', () => state.status && renderUsageAndCaps(state.status, true));
+    document.getElementById('usageSortBy').addEventListener('change', () => state.status && renderUsageAndCaps(state.status, true));
+    document.getElementById('usagePauseBtn').addEventListener('click', e => {
+      state.usagePaused = !state.usagePaused;
+      e.target.textContent = state.usagePaused ? 'Resume Updates' : 'Pause Updates';
+      if (!state.usagePaused && state.status) renderUsageAndCaps(state.status, true);
+    });
+
     document.getElementById('togglePauseBtn').addEventListener('click', e => {
       state.paused = !state.paused;
-      e.target.textContent = state.paused ? 'Resume Refresh' : 'Pause Refresh';
+      e.target.textContent = state.paused ? 'Resume List' : 'Pause List';
     });
     document.getElementById('refreshProcsBtn').addEventListener('click', loadProcesses);
     document.getElementById('refreshAdaptersBtn').addEventListener('click', loadAdapters);
     document.getElementById('refreshLogsBtn').addEventListener('click', loadLogs);
     document.getElementById('connFilter').addEventListener('input', loadConnections);
     document.getElementById('connOutboundFilter').addEventListener('change', loadConnections);
-    document.getElementById('usageGroupBy').addEventListener('change', () => state.status && renderUsage(state.status, true));
-    document.getElementById('usageSortBy').addEventListener('change', () => state.status && renderUsage(state.status, true));
-    document.getElementById('usagePauseBtn').addEventListener('click', e => {
-      state.usagePaused = !state.usagePaused;
-      e.target.textContent = state.usagePaused ? 'Resume' : 'Pause';
-      if (!state.usagePaused && state.status) renderUsage(state.status, true);
-    });
 
     document.getElementById('autoPlugBtn').addEventListener('click', async () => {
       const cur = state.status?.settings?.autoSwitch !== false;
@@ -1209,7 +1642,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ autoSwitch: !cur })
       });
-      toast(`Auto-plug detection ${!cur ? 'enabled' : 'paused (manual mode)'}`);
+      toast(`Auto-Plug ${!cur ? 'enabled' : 'paused (manual mode)'}`);
       loadStatus();
     });
 

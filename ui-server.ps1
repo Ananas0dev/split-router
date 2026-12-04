@@ -144,14 +144,22 @@ try {
                     } catch {}
                 }
 
+                $drvStatuses = [ordered]@{}
+                $allNics = @(Get-NetAdapter -ErrorAction SilentlyContinue)
+                foreach ($d in @($settings.drivers)) {
+                    $nicMatch = $allNics | Where-Object { $_.Name -eq $d.interfaceName } | Select-Object -First 1
+                    $drvStatuses[[string]$d.id] = if ($nicMatch) { [string]$nicMatch.Status } else { "Disconnected" }
+                }
+
                 $payload = [ordered]@{
                     singBoxPid       = if ($sb) { $sb.Id } else { $null }
                     currentRoute     = $routeNow
                     primaryStatus    = if ($priAdapter) { [string]$priAdapter.Status } else { "Missing" }
                     secondaryStatus  = if ($secAdapter) { [string]$secAdapter.Status } else { "Disconnected" }
+                    driverStatuses   = $drvStatuses
                     usage            = $usageObj
                     settings         = $settings
-                } | ConvertTo-Json -Depth 6
+                } | ConvertTo-Json -Depth 8
                 Send-Response $ctx 200 "application/json; charset=utf-8" $payload
                 continue
             }
@@ -223,6 +231,15 @@ try {
                 Save-RouterSettings -Settings $settings -BaseDir $BaseDir
                 Restart-SingBox -Settings $settings
                 Write-RouterLog "Updated routed applications ($($settings.apps.Count) entries)" "INFO" $BaseDir
+                Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/caps") {
+                $body = Read-JsonBody $req
+                $settings.dataCaps = @($body.dataCaps)
+                Save-RouterSettings -Settings $settings -BaseDir $BaseDir
+                Write-RouterLog "Updated metered data limits ($($settings.dataCaps.Count) rules)" "INFO" $BaseDir
                 Send-Response $ctx 200 "application/json; charset=utf-8" '{"ok":true}'
                 continue
             }

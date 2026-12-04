@@ -179,10 +179,32 @@ function Load-UsageState {
     if (Test-Path $UsagePath) {
         try {
             $u = Get-Content -Raw -Path $UsagePath | ConvertFrom-Json
-            if (-not $u.byDriver) { $u | Add-Member -NotePropertyName "byDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.byDriver)    { $u | Add-Member -NotePropertyName "byDriver"    -NotePropertyValue ([PSCustomObject]@{}) -Force }
             if (-not $u.byAppDriver) { $u | Add-Member -NotePropertyName "byAppDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
-            if (-not $u.latencies) { $u | Add-Member -NotePropertyName "latencies" -NotePropertyValue ([PSCustomObject]@{}) -Force }
-            if (-not $u.pingAdvice) { $u | Add-Member -NotePropertyName "pingAdvice" -NotePropertyValue @() -Force }
+            if (-not $u.history) {
+                $hist = [PSCustomObject]@{}
+                if ($u.date -and $u.byAppDriver -and $u.byAppDriver.PSObject.Properties.Count -gt 0) {
+                    $dayBucket = [PSCustomObject]@{}
+                    foreach ($p in $u.byAppDriver.PSObject.Properties) {
+                        $dayBucket | Add-Member -NotePropertyName $p.Name -NotePropertyValue ([int64]$p.Value) -Force
+                    }
+                    $hist | Add-Member -NotePropertyName ([string]$u.date) -NotePropertyValue $dayBucket -Force
+                }
+                $u | Add-Member -NotePropertyName "history" -NotePropertyValue $hist -Force
+            }
+            if (-not $u.allTime) {
+                $at = [PSCustomObject]@{}
+                if ($u.byAppDriver) {
+                    foreach ($p in $u.byAppDriver.PSObject.Properties) {
+                        $at | Add-Member -NotePropertyName $p.Name -NotePropertyValue ([int64]$p.Value) -Force
+                    }
+                }
+                $u | Add-Member -NotePropertyName "allTime" -NotePropertyValue $at -Force
+            }
+            if (-not $u.ratesByDriver) { $u | Add-Member -NotePropertyName "ratesByDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.capAlerts)     { $u | Add-Member -NotePropertyName "capAlerts"     -NotePropertyValue @() -Force }
+            if (-not $u.latencies)     { $u | Add-Member -NotePropertyName "latencies"     -NotePropertyValue ([PSCustomObject]@{}) -Force }
+            if (-not $u.pingAdvice)    { $u | Add-Member -NotePropertyName "pingAdvice"    -NotePropertyValue @() -Force }
             return $u
         } catch {}
     }
@@ -198,13 +220,19 @@ function Load-UsageState {
         capReached      = $false
         byDriver        = [PSCustomObject]@{}
         byAppDriver     = [PSCustomObject]@{}
+        history         = [PSCustomObject]@{}
+        allTime         = [PSCustomObject]@{}
+        ratesByDriver   = [PSCustomObject]@{}
+        capAlerts       = @()
         latencies       = [PSCustomObject]@{}
         pingAdvice      = @()
     }
 }
 
 $script:connBytesMap = @{}
+$script:connDownUpMap = @{}
 $script:lastUsageSave = Get-Date
+$script:lastActiveCapsSig = ""
 
 function Add-CounterValue {
     param($Container, [string]$Key, [int64]$Delta)
@@ -215,6 +243,46 @@ function Add-CounterValue {
     } else {
         $Container | Add-Member -NotePropertyName $Key -NotePropertyValue $Delta -Force
     }
+}
+
+function Get-PeriodBytes {
+    param($Usage, [string]$Period, [string]$MatchApp = "", [string]$MatchDriver = "")
+    $sum = [int64]0
+    if ($Period -eq "all") {
+        foreach ($p in $Usage.allTime.PSObject.Properties) {
+            $parts = $p.Name -split '\|', 2
+            $a = $parts[0]; $d = if ($parts.Count -gt 1) { $parts[1] } else { "wifi-out" }
+            if ($MatchApp -and $a -ine $MatchApp) { continue }
+            if ($MatchDriver -and $d -ine $MatchDriver) { continue }
+            $sum += [int64]$p.Value
+        }
+        return $sum
+    }
+    $now = Get-Date
+    $todayStr = $now.ToString("yyyy-MM-dd")
+    $monthPrefix = $now.ToString("yyyy-MM")
+    $yearPrefix = $now.ToString("yyyy-")
+    $weekMin = $now.AddDays(-6).ToString("yyyy-MM-dd")
+
+    foreach ($dayProp in $Usage.history.PSObject.Properties) {
+        $dKey = $dayProp.Name
+        $matchDate = switch ($Period) {
+            "day"   { $dKey -eq $todayStr }
+            "week"  { $dKey -ge $weekMin -and $dKey -le $todayStr }
+            "month" { $dKey.StartsWith($monthPrefix) }
+            "year"  { $dKey.StartsWith($yearPrefix) }
+            default { $dKey -eq $todayStr }
+        }
+        if (-not $matchDate -or -not $dayProp.Value) { continue }
+        foreach ($p in $dayProp.Value.PSObject.Properties) {
+            $parts = $p.Name -split '\|', 2
+            $a = $parts[0]; $d = if ($parts.Count -gt 1) { $parts[1] } else { "wifi-out" }
+            if ($MatchApp -and $a -ine $MatchApp) { continue }
+            if ($MatchDriver -and $d -ine $MatchDriver) { continue }
+            $sum += [int64]$p.Value
+        }
+    }
+    return $sum
 }
 
 function Update-UsageTracking {
@@ -232,15 +300,27 @@ function Update-UsageTracking {
         $Usage.dailyBytes = [int64]0
         $Usage.byDriver = [PSCustomObject]@{}
         $Usage.byAppDriver = [PSCustomObject]@{}
+        # Prune history older than 370 days while keeping allTime intact
+        $cutoff = (Get-Date).AddDays(-370).ToString("yyyy-MM-dd")
+        foreach ($oldKey in @($Usage.history.PSObject.Properties.Name)) {
+            if ($oldKey -lt $cutoff) { $Usage.history.PSObject.Properties.Remove($oldKey) }
+        }
     }
     if ($Usage.month -ne $thisMonth) {
         $Usage.month = $thisMonth
         $Usage.monthlyBytes = [int64]0
     }
+    if (-not ($Usage.history.PSObject.Properties.Name -contains $today)) {
+        $Usage.history | Add-Member -NotePropertyName $today -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    $todayBucket = $Usage.history.$today
 
     $apiBase = "http://127.0.0.1:$($Settings.apiPort)"
     $deltaSecondary = [int64]0
+    $deltaAny = [int64]0
     $seenIds = @{}
+    $drvDown = @{}
+    $drvUp = @{}
 
     try {
         $resp = Invoke-RestMethod -Method Get -Uri "$apiBase/connections" -TimeoutSec 2
@@ -255,23 +335,54 @@ function Update-UsageTracking {
             $appName = if ($proc) { $proc } elseif ($path) { Split-Path $path -Leaf } else { "(system)" }
 
             $seenIds[$id] = $true
-            $total = [int64]$c.upload + [int64]$c.download
-            $prev = if ($script:connBytesMap.ContainsKey($id)) { [int64]$script:connBytesMap[$id] } else { [int64]0 }
-            $delta = if ($total -gt $prev) { $total - $prev } else { [int64]0 }
+            $curDown = [int64]$c.download
+            $curUp   = [int64]$c.upload
+            $total   = $curDown + $curUp
+            $prev    = if ($script:connBytesMap.ContainsKey($id)) { [int64]$script:connBytesMap[$id] } else { [int64]0 }
+            $delta   = if ($total -gt $prev) { $total - $prev } else { [int64]0 }
             $script:connBytesMap[$id] = $total
 
+            if ($script:connDownUpMap.ContainsKey($id)) {
+                $prevDU = $script:connDownUpMap[$id]
+                $dDown = if ($curDown -gt $prevDU[0]) { $curDown - $prevDU[0] } else { [int64]0 }
+                $dUp   = if ($curUp -gt $prevDU[1])   { $curUp - $prevDU[1] }   else { [int64]0 }
+            } else {
+                $dDown = [int64]0; $dUp = [int64]0
+            }
+            $script:connDownUpMap[$id] = @($curDown, $curUp)
+            $drvDown[$outbound] = ([int64]$drvDown[$outbound]) + $dDown
+            $drvUp[$outbound]   = ([int64]$drvUp[$outbound]) + $dUp
+
             if ($delta -gt 0) {
+                $deltaAny += $delta
+                $pairKey = "$appName|$outbound"
                 Add-CounterValue -Container $Usage.byDriver -Key $outbound -Delta $delta
-                Add-CounterValue -Container $Usage.byAppDriver -Key "$appName|$outbound" -Delta $delta
+                Add-CounterValue -Container $Usage.byAppDriver -Key $pairKey -Delta $delta
+                Add-CounterValue -Container $todayBucket -Key $pairKey -Delta $delta
+                Add-CounterValue -Container $Usage.allTime -Key $pairKey -Delta $delta
                 if ($outbound -ne "wifi-out") {
                     $deltaSecondary += $delta
                 }
             }
         }
         foreach ($k in @($script:connBytesMap.Keys)) {
-            if (-not $seenIds.ContainsKey($k)) { $script:connBytesMap.Remove($k) }
+            if (-not $seenIds.ContainsKey($k)) {
+                $script:connBytesMap.Remove($k)
+                $script:connDownUpMap.Remove($k)
+            }
         }
     } catch {}
+
+    $ratesObj = [PSCustomObject]@{}
+    $allDrvKeys = @("wifi-out") + @($Settings.drivers | ForEach-Object { [string]$_.id }) + @($drvDown.Keys) | Select-Object -Unique
+    foreach ($dk in $allDrvKeys) {
+        if ([string]::IsNullOrWhiteSpace($dk)) { continue }
+        $ratesObj | Add-Member -NotePropertyName $dk -NotePropertyValue ([PSCustomObject]@{
+            downBps = [int64](([int64]$drvDown[$dk]) / 2)
+            upBps   = [int64](([int64]$drvUp[$dk]) / 2)
+        }) -Force
+    }
+    $Usage.ratesByDriver = $ratesObj
 
     $Usage.dailyBytes = [int64]$Usage.dailyBytes + $deltaSecondary
     $Usage.monthlyBytes = [int64]$Usage.monthlyBytes + $deltaSecondary
@@ -284,11 +395,67 @@ function Update-UsageTracking {
     $monthlyCapBytes = if ($Settings.MonthlyCapMB -gt 0) { [int64]$Settings.MonthlyCapMB * 1MB } else { 0 }
     $capHit = (($dailyCapBytes -gt 0) -and ($Usage.dailyBytes -ge $dailyCapBytes)) -or
               (($monthlyCapBytes -gt 0) -and ($Usage.monthlyBytes -ge $monthlyCapBytes))
+
+    # Evaluate granular dataCaps (driver overall, app overall, or app on driver)
+    $cappedDrvs = @{}
+    $blockedApps = @()
+    $fallbackApps = @()
+    $alerts = @()
+    foreach ($cap in @($Settings.dataCaps)) {
+        if (-not $cap.enabled -or [double]$cap.limitMB -le 0) { continue }
+        $scope = [string]$cap.scope
+        $cApp = if ($scope -in @("app", "app-driver")) { [string]$cap.app } else { "" }
+        $cDrv = if ($scope -in @("driver", "app-driver")) { [string]$cap.driver } else { "" }
+        $period = if ($cap.period) { [string]$cap.period } else { "day" }
+        $used = Get-PeriodBytes -Usage $Usage -Period $period -MatchApp $cApp -MatchDriver $cDrv
+        $limitBytes = [int64]([double]$cap.limitMB * 1MB)
+        if ($used -ge $limitBytes) {
+            $alerts += [PSCustomObject]@{
+                id      = [string]$cap.id
+                scope   = $scope
+                app     = $cApp
+                driver  = $cDrv
+                period  = $period
+                onLimit = [string]$cap.onLimit
+                used    = $used
+                limit   = $limitBytes
+            }
+            if ($cap.onLimit -eq "block" -and $cApp) {
+                $blockedApps += $cApp
+            } elseif ($cap.onLimit -eq "fallback") {
+                if ($scope -eq "driver" -and $cDrv) {
+                    $cappedDrvs[$cDrv] = $true
+                    if ($cDrv -eq "phone-out") { $capHit = $true }
+                } elseif ($cApp) {
+                    $fallbackApps += $cApp
+                }
+            }
+        }
+    }
     $Usage.capReached = $capHit
+    $Usage.capAlerts = $alerts
+    $script:cappedDriversMap = $cappedDrvs
+
+    $sig = "B:" + (($blockedApps | Sort-Object -Unique) -join ",") + "|F:" + (($fallbackApps | Sort-Object -Unique) -join ",")
+    if ($sig -ne $script:lastActiveCapsSig) {
+        $script:lastActiveCapsSig = $sig
+        $acPath = Join-Path $BaseDir "active-caps.json"
+        Write-Utf8NoBom -Path $acPath -Content (@{
+            blockedApps  = @($blockedApps | Select-Object -Unique)
+            fallbackApps = @($fallbackApps | Select-Object -Unique)
+        } | ConvertTo-Json -Depth 3)
+        $cfgPath = Update-SingBoxConfig -BaseDir $BaseDir
+        Get-Process -Name "sing-box" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 350
+        if (Test-Path $SingBoxExe) {
+            Start-Process -FilePath $SingBoxExe -ArgumentList "run -c `"$cfgPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
+            Write-RouterLog "Applied metered data limit rule change ($sig)" "WARN" $BaseDir
+        }
+    }
 
     $now = Get-Date
-    if ($deltaSecondary -gt 0 -or (($now - $script:lastUsageSave).TotalSeconds -ge 6)) {
-        Write-Utf8NoBom -Path $UsagePath -Content ($Usage | ConvertTo-Json -Depth 5)
+    if ($deltaAny -gt 0 -or (($now - $script:lastUsageSave).TotalSeconds -ge 6)) {
+        Write-Utf8NoBom -Path $UsagePath -Content ($Usage | ConvertTo-Json -Depth 6)
         $script:lastUsageSave = $now
     }
     return $Usage
@@ -380,12 +547,14 @@ while ($true) {
     foreach ($drv in $settings.drivers) {
         if (-not $drv.enabled) { continue }
         $res = Test-DriverAdapter -Driver $drv -Settings $settings
-        $driverProbeMap[[string]$drv.id] = [bool]$res.probeOk
-        if (-not $drv.autoDetect) { continue }
+        $drvIdStr = [string]$drv.id
+        $isDrvCapped = $script:cappedDriversMap -and $script:cappedDriversMap[$drvIdStr]
+        $driverProbeMap[$drvIdStr] = ([bool]$res.probeOk -and -not $isDrvCapped)
+        if (-not $drv.autoDetect -or $isDrvCapped) { continue }
         if ($res.connected) { $anyConnected = $true }
         if ($res.probeOk -and -not $anyProbeOk) {
             $anyProbeOk = $true
-            $bestOutbound = [string]$drv.id
+            $bestOutbound = $drvIdStr
         }
     }
 

@@ -54,6 +54,7 @@ function Get-RouterSettings {
     }
     if ($null -eq $s.DailyCapMB)     { $s | Add-Member -NotePropertyName "DailyCapMB"     -NotePropertyValue 0        -Force }
     if ($null -eq $s.MonthlyCapMB)   { $s | Add-Member -NotePropertyName "MonthlyCapMB"   -NotePropertyValue 0        -Force }
+    if ($null -eq $s.dataCaps)       { $s | Add-Member -NotePropertyName "dataCaps"       -NotePropertyValue @()      -Force }
     if (-not $s.probeHost)           { $s | Add-Member -NotePropertyName "probeHost"      -NotePropertyValue "1.1.1.1" -Force }
     if (-not $s.probePort)           { $s | Add-Member -NotePropertyName "probePort"      -NotePropertyValue 443      -Force }
     if (-not $s.probeTimeoutMs)      { $s | Add-Member -NotePropertyName "probeTimeoutMs" -NotePropertyValue 1500     -Force }
@@ -233,10 +234,27 @@ function Update-SingBoxConfig {
         }
     }
 
+    $activeCapsPath = Join-Path $BaseDir "active-caps.json"
+    $blockedApps = @()
+    $fallbackApps = @()
+    if (Test-Path $activeCapsPath) {
+        try {
+            $ac = Get-Content -Raw -Path $activeCapsPath | ConvertFrom-Json
+            if ($ac.blockedApps)  { $blockedApps  = @($ac.blockedApps | ForEach-Object { [string]$_ }) }
+            if ($ac.fallbackApps) { $fallbackApps = @($ac.fallbackApps | ForEach-Object { [string]$_ }) }
+        } catch {}
+    }
+
     $rules = @(
         [ordered]@{ protocol = "dns"; action = "hijack-dns" }
         [ordered]@{ ip_is_private = $true; outbound = "wifi-out" }
     )
+    if ($blockedApps.Count -gt 0) {
+        $rules += [ordered]@{ process_name = $blockedApps; action = "reject" }
+    }
+    if ($fallbackApps.Count -gt 0) {
+        $rules += [ordered]@{ process_name = $fallbackApps; outbound = "wifi-out" }
+    }
     if ($autoApps.Count -gt 0) {
         $rules += [ordered]@{ process_name = $autoApps; outbound = "discord-route" }
     }
