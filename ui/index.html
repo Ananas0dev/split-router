@@ -498,7 +498,6 @@
       <button role="tab" aria-selected="false" aria-controls="panel-logs" id="tab-logs" tabindex="-1" title="View watcher and sing-box logs">Logs</button>
     </div>
 
-    <div id="pingAdvisorBanner" class="panel" style="display:none;border-color:var(--amber)"></div>
     <div id="capAlertBanner" class="panel" style="display:none;border-color:var(--red)"></div>
 
     <!-- TAB 1: Connections -->
@@ -706,9 +705,6 @@
       </div>
 
       <div class="panel">
-        <div id="pingNoticeBox" style="font-size:0.81rem;color:var(--muted);margin-bottom:10px">
-          <strong>Ping Guard:</strong> Optional latency threshold (ms). <span style="color:var(--amber)">Use <em>Notify Only</em> for strict online games — <em>Auto-Switch (Reconnects)</em> resets sockets so the app reconnects on the faster network.</span>
-        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -717,7 +713,6 @@
                 <th>Application</th>
                 <th>Target Network</th>
                 <th>When Unplugged</th>
-                <th>Ping Guard</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -928,7 +923,6 @@
       const grid = document.getElementById('networkCardsGrid');
       const settings = s.settings || {};
       const rates = s.usage?.ratesByDriver || {};
-      const lats = s.usage?.latencies || {};
       const statuses = s.driverStatuses || {};
 
       const cards = [
@@ -952,7 +946,6 @@
 
       grid.innerHTML = cards.map(c => {
         const r = rates[c.id] || { downBps: 0, upBps: 0 };
-        const ms = lats[c.id];
         const count = socketCounts[c.id] || 0;
         return `
           <div class="net-card ${c.active ? 'active-route' : ''}">
@@ -967,7 +960,7 @@
               ↓ ${fmtRate(r.downBps)} &nbsp;·&nbsp; ↑ ${fmtRate(r.upBps)}
             </div>
             <div class="net-card-meta">
-              <span>${c.up ? 'Connected' : 'Unplugged'}${ms ? ` · ${ms} ms` : ''}</span>
+              <span>${c.up ? 'Connected' : 'Unplugged'}</span>
               <span class="mono">${count} socket${count === 1 ? '' : 's'}</span>
             </div>
           </div>
@@ -1000,12 +993,11 @@
         const prev = targetSel.value;
         targetSel.innerHTML = [
           `<option value="any">Any Split Network (by priority)</option>`,
-          `<option value="prefer-main">Main First (Switch on High Ping)</option>`,
           ...drivers.map(d => `<option value="${d.id}">${d.label || d.id} (${d.interfaceName})</option>`),
           `<option value="wifi-out">Main Internet (${settings.primaryInterface})</option>`
         ].join('');
         if (prev) targetSel.value = prev;
-        document.getElementById('newAppFallback').style.display = (targetSel.value === 'wifi-out' || targetSel.value === 'prefer-main') ? 'none' : '';
+        document.getElementById('newAppFallback').style.display = targetSel.value === 'wifi-out' ? 'none' : '';
       }
 
       // Filters
@@ -1365,29 +1357,16 @@
 
         const targetOptions = [
           `<option value="any" ${target === 'any' ? 'selected' : ''}>Any Split Network (by priority)</option>`,
-          `<option value="prefer-main" ${isPreferMain ? 'selected' : ''}>Main First (Switch on High Ping)</option>`,
           ...drivers.map(d => `<option value="${d.id}" ${target === d.id ? 'selected' : ''}>${d.label || d.id} (${d.interfaceName})</option>`),
           `<option value="wifi-out" ${isMain ? 'selected' : ''}>Main Internet (${settings?.primaryInterface || 'Wi-Fi'})</option>`
         ].join('');
 
         const fallbackCell = isMain
           ? `<span style="color:var(--muted);font-size:0.8rem">Always on Main</span>`
-          : isPreferMain
-            ? `<span style="color:var(--muted);font-size:0.8rem">Uses Main first</span>`
-            : `<select onchange="updateAppRule(${i}, '${target}', this.value)">
-                 <option value="fallback" ${fallback === 'fallback' ? 'selected' : ''}>Use Main Internet</option>
-                 <option value="strict" ${fallback === 'strict' ? 'selected' : ''}>Block Traffic (Strict)</option>
-               </select>`;
-
-        const pingCell = (drivers.length >= 1 && isAutoFallback)
-          ? `<div class="row" style="gap:5px">
-               <input type="number" min="0" max="2000" value="${app.pingThresholdMs || 0}" placeholder="Off" onchange="changeAppPing(${i}, 'pingThresholdMs', Number(this.value))" title="Ping threshold in ms (0 = off)" style="width:72px;padding:5px 7px" />
-               <select onchange="changeAppPing(${i}, 'pingAction', this.value)" style="padding:5px 26px 5px 8px">
-                 <option value="notify" ${(app.pingAction || 'notify') === 'notify' ? 'selected' : ''}>Notify (Safe)</option>
-                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Auto-Switch (Reconnects)</option>
-               </select>
-             </div>`
-          : `<span style="color:var(--muted);font-size:0.8rem">—</span>`;
+          : `<select onchange="updateAppRule(${i}, '${target}', this.value)">
+               <option value="fallback" ${fallback === 'fallback' ? 'selected' : ''}>Use Main Internet</option>
+               <option value="strict" ${fallback === 'strict' ? 'selected' : ''}>Block Traffic (Strict)</option>
+             </select>`;
 
         return `
           <tr>
@@ -1395,10 +1374,9 @@
             <td class="mono"><strong>${app.name}</strong></td>
             <td><select onchange="updateAppRule(${i}, this.value, '${fallback}')">${targetOptions}</select></td>
             <td>${fallbackCell}</td>
-            <td>${pingCell}</td>
             <td><button class="btn danger" onclick="removeApp(${i})">Remove</button></td>
           </tr>`;
-      }).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">No custom app rules — all apps use Main Internet</td></tr>';
+      }).join('') || '<tr><td colspan="5" style="color:var(--muted);text-align:center">No custom app rules — all apps use Main Internet</td></tr>';
     }
 
     async function saveApps(apps) {
@@ -1608,20 +1586,6 @@
         renderNetworkCards(s, lastSocketCounts);
         renderApps(s.settings.apps || [], s.settings);
         if (state.activeTab === 'usage') renderUsageAndCaps(s, false);
-
-        // Banners (with dismiss support)
-        const pingBanner = document.getElementById('pingAdvisorBanner');
-        const advice = s.usage?.pingAdvice || [];
-        if (advice.length > 0 && Date.now() > (state.pingDismissUntil || 0)) {
-          const a = advice[0];
-          pingBanner.style.display = 'flex';
-          pingBanner.style.alignItems = 'center';
-          pingBanner.style.justifyContent = 'space-between';
-          pingBanner.style.gap = '10px';
-          pingBanner.innerHTML = `<div><strong>Ping Advisor:</strong> <code>${a.app}</code> is <strong>${a.currentMs} ms</strong> on ${netLabel(a.currentOut, s.settings)} (${netLabel(a.bestOut, s.settings)} is <strong>${a.bestMs} ms</strong>).</div><div class="row"><button class="btn" onclick="setRouteMode('${a.bestOut}')">Switch Now</button><button class="icon-btn" onclick="dismissBanner('ping')" title="Dismiss for 10 min">×</button></div>`;
-        } else {
-          pingBanner.style.display = 'none';
-        }
 
         const capBanner = document.getElementById('capAlertBanner');
         const alerts = s.usage?.capAlerts || [];

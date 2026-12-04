@@ -19,59 +19,7 @@ function Ensure-SingBox {
         if (Test-Path $SingBoxExe) {
             Write-RouterLog "Starting sing-box.exe with $ConfigPath" "INFO" $BaseDir
             Start-Process -FilePath $SingBoxExe -ArgumentList "run -c `"$ConfigPath`"" -WorkingDirectory $BaseDir -WindowStyle Hidden
-            # Ping Guard Advisor (for auto, auto:*, and prefer-main apps when 2+ routes have latency readings)
-    $adviceList = @()
-    $latProps = if ($usage.latencies) { $usage.latencies.PSObject.Properties } else { @() }
-    if ($latProps.Count -ge 2) {
-        $bestLat = ($latProps | Sort-Object Value | Select-Object -First 1)
-        foreach ($app in $settings.apps) {
-            if (-not $app.enabled -or [int]$app.pingThresholdMs -le 0) { continue }
-            $m = if ($app.mode) { [string]$app.mode } else { "auto" }
-            if ($m -ne "auto" -and $m -ne "prefer-main" -and $m -notlike "auto:*") { continue }
-
-            $curOut = switch -Wildcard ($m) {
-                "auto"        { if ($currentState) { $currentState } else { "wifi-out" } }
-                "prefer-main" { $preferMainState }
-                "auto:*"      { $dId = $m.Substring(5); if ($perDriverState[$dId]) { $perDriverState[$dId] } else { "wifi-out" } }
-            }
-            $curLatProp = $latProps | Where-Object { $_.Name -eq $curOut } | Select-Object -First 1
-            if ($curLatProp -and $bestLat -and ($curLatProp.Value -gt [int]$app.pingThresholdMs) -and ($bestLat.Name -ne $curOut) -and (($curLatProp.Value - $bestLat.Value) -ge 20)) {
-                if ($app.pingAction -eq "auto-switch") {
-                    try {
-                        if ($m -eq "prefer-main") {
-                            Set-AutoRoute -SelectorTag "prefer-main-route" -TargetOutbound $bestLat.Name -MatchMode "prefer-main" -Settings $settings
-                            $preferMainState = $bestLat.Name
-                        } elseif ($m -eq "auto") {
-                            Set-AutoRoute -SelectorTag "discord-route" -TargetOutbound $bestLat.Name -MatchMode "auto" -Settings $settings
-                            $currentState = $bestLat.Name
-                        }
-                        Write-RouterLog "Ping Guard auto-switched $($app.name) -> $($bestLat.Name) ($($curLatProp.Value)ms > $($app.pingThresholdMs)ms; best=$($bestLat.Value)ms)" "WARN" $BaseDir
-                    } catch {}
-                } else {
-                    $adviceList += [PSCustomObject]@{
-                        app         = [string]$app.name
-                        currentOut  = $curOut
-                        currentMs   = [int]$curLatProp.Value
-                        bestOut     = [string]$bestLat.Name
-                        bestMs      = [int]$bestLat.Value
-                        thresholdMs = [int]$app.pingThresholdMs
-                    }
-                }
-            } elseif ($m -eq "prefer-main" -and $preferMainState -ne "wifi-out") {
-                # Return prefer-main apps back to Main Internet when Wi-Fi ping recovers below threshold
-                $wifiLat = $latProps | Where-Object { $_.Name -eq "wifi-out" } | Select-Object -First 1
-                if ($wifiLat -and $wifiLat.Value -le ([int]$app.pingThresholdMs - 15)) {
-                    try {
-                        Set-AutoRoute -SelectorTag "prefer-main-route" -TargetOutbound "wifi-out" -MatchMode "prefer-main" -Settings $settings
-                        $preferMainState = "wifi-out"
-                        Write-RouterLog "Wi-Fi ping recovered ($($wifiLat.Value)ms); returned $($app.name) -> wifi-out" "INFO" $BaseDir
-                    } catch {}
-                }
-            }
-        }
-    }
-    $usage.pingAdvice = $adviceList
-
+            $usage.pingAdvice = @()
     Start-Sleep -Seconds 2
         } else {
             Write-RouterLog "sing-box.exe not found at $SingBoxExe" "ERROR" $BaseDir
@@ -186,12 +134,7 @@ function Test-DriverAdapter {
     }
 
     $hasGw = [bool](Get-NetRoute -InterfaceIndex $nic.ifIndex -DestinationPrefix "0.0.0.0/0")
-    if (-not $hasGw) {
-        return @{ connected = $true; probeOk = $false }
-    }
-
-    $probeOk = Test-InterfaceInternet -OutboundId ([string]$Driver.id) -ApiPort ([int]$Settings.apiPort) -InterfaceIndex $nic.ifIndex -ProbeHost $Settings.probeHost -ProbePort ([int]$Settings.probePort) -TimeoutMs ([int]$Settings.probeTimeoutMs)
-    return @{ connected = $true; probeOk = $probeOk }
+    return @{ connected = $true; probeOk = $hasGw }
 }
 
 function Load-UsageState {
@@ -632,30 +575,13 @@ Ensure-UiServer -Settings $settings
 
 $usage = Load-UsageState
 $currentState = ""
-$preferMainState = "wifi-out"
 $probeFailCount = 0
 $perDriverState = @{}
-$lastLatencyCheck = [DateTime]::MinValue
 
 while ($true) {
     $settings = Get-RouterSettings -BaseDir $BaseDir
     Ensure-SingBox -Settings $settings
     Ensure-UiServer -Settings $settings
-
-    # Measure outbound latencies every ~6 seconds for Ping Guard & Advisor
-    $nowTs = Get-Date
-    if (($nowTs - $lastLatencyCheck).TotalSeconds -ge 6 -and (Get-Process -Name "sing-box" -ErrorAction SilentlyContinue)) {
-        $latMap = [PSCustomObject]@{}
-        $wDelay = Get-ProxyDelayMs -OutboundId "wifi-out" -ApiPort ([int]$settings.apiPort) -TimeoutMs 1800
-        if ($null -ne $wDelay) { $latMap | Add-Member -NotePropertyName "wifi-out" -NotePropertyValue $wDelay -Force }
-        foreach ($drv in $settings.drivers) {
-            if (-not $drv.enabled) { continue }
-            $dDelay = Get-ProxyDelayMs -OutboundId ([string]$drv.id) -ApiPort ([int]$settings.apiPort) -TimeoutMs 1800
-            if ($null -ne $dDelay) { $latMap | Add-Member -NotePropertyName ([string]$drv.id) -NotePropertyValue $dDelay -Force }
-        }
-        $usage.latencies = $latMap
-        $lastLatencyCheck = $nowTs
-    }
 
     $priMetric = if ($settings.primaryMetric) { [int]$settings.primaryMetric } else { 10 }
     $priIf = Get-NetIPInterface -InterfaceAlias $settings.primaryInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue
@@ -744,58 +670,6 @@ while ($true) {
             }
         }
     }
-    # Ping Guard Advisor (for auto, auto:*, and prefer-main apps when 2+ routes have latency readings)
-    $adviceList = @()
-    $latProps = if ($usage.latencies) { $usage.latencies.PSObject.Properties } else { @() }
-    if ($latProps.Count -ge 2) {
-        $bestLat = ($latProps | Sort-Object Value | Select-Object -First 1)
-        foreach ($app in $settings.apps) {
-            if (-not $app.enabled -or [int]$app.pingThresholdMs -le 0) { continue }
-            $m = if ($app.mode) { [string]$app.mode } else { "auto" }
-            if ($m -ne "auto" -and $m -ne "prefer-main" -and $m -notlike "auto:*") { continue }
-
-            $curOut = switch -Wildcard ($m) {
-                "auto"        { if ($currentState) { $currentState } else { "wifi-out" } }
-                "prefer-main" { $preferMainState }
-                "auto:*"      { $dId = $m.Substring(5); if ($perDriverState[$dId]) { $perDriverState[$dId] } else { "wifi-out" } }
-            }
-            $curLatProp = $latProps | Where-Object { $_.Name -eq $curOut } | Select-Object -First 1
-            if ($curLatProp -and $bestLat -and ($curLatProp.Value -gt [int]$app.pingThresholdMs) -and ($bestLat.Name -ne $curOut) -and (($curLatProp.Value - $bestLat.Value) -ge 20)) {
-                if ($app.pingAction -eq "auto-switch") {
-                    try {
-                        if ($m -eq "prefer-main") {
-                            Set-AutoRoute -SelectorTag "prefer-main-route" -TargetOutbound $bestLat.Name -MatchMode "prefer-main" -Settings $settings
-                            $preferMainState = $bestLat.Name
-                        } elseif ($m -eq "auto") {
-                            Set-AutoRoute -SelectorTag "discord-route" -TargetOutbound $bestLat.Name -MatchMode "auto" -Settings $settings
-                            $currentState = $bestLat.Name
-                        }
-                        Write-RouterLog "Ping Guard auto-switched $($app.name) -> $($bestLat.Name) ($($curLatProp.Value)ms > $($app.pingThresholdMs)ms; best=$($bestLat.Value)ms)" "WARN" $BaseDir
-                    } catch {}
-                } else {
-                    $adviceList += [PSCustomObject]@{
-                        app         = [string]$app.name
-                        currentOut  = $curOut
-                        currentMs   = [int]$curLatProp.Value
-                        bestOut     = [string]$bestLat.Name
-                        bestMs      = [int]$bestLat.Value
-                        thresholdMs = [int]$app.pingThresholdMs
-                    }
-                }
-            } elseif ($m -eq "prefer-main" -and $preferMainState -ne "wifi-out") {
-                # Return prefer-main apps back to Main Internet when Wi-Fi ping recovers below threshold
-                $wifiLat = $latProps | Where-Object { $_.Name -eq "wifi-out" } | Select-Object -First 1
-                if ($wifiLat -and $wifiLat.Value -le ([int]$app.pingThresholdMs - 15)) {
-                    try {
-                        Set-AutoRoute -SelectorTag "prefer-main-route" -TargetOutbound "wifi-out" -MatchMode "prefer-main" -Settings $settings
-                        $preferMainState = "wifi-out"
-                        Write-RouterLog "Wi-Fi ping recovered ($($wifiLat.Value)ms); returned $($app.name) -> wifi-out" "INFO" $BaseDir
-                    } catch {}
-                }
-            }
-        }
-    }
-    $usage.pingAdvice = $adviceList
-
+    $usage.pingAdvice = @()
     Start-Sleep -Seconds 2
 }
