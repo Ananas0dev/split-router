@@ -658,7 +658,7 @@
 
       <div class="panel">
         <div id="pingNoticeBox" style="font-size:0.81rem;color:var(--muted);margin-bottom:10px">
-          <strong>Ping Guard:</strong> Optional latency threshold (ms). <span style="color:var(--amber)">Use <em>Notify Only</em> for online games — <em>Auto-Switch</em> resets sockets and will disconnect active multiplayer matches.</span>
+          <strong>Ping Guard:</strong> Optional latency threshold (ms). <span style="color:var(--amber)">Use <em>Notify Only</em> for strict online games — <em>Auto-Switch (Reconnects)</em> resets sockets so the app reconnects on the faster network.</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -1278,7 +1278,7 @@
                <input type="number" min="0" max="2000" value="${app.pingThresholdMs || 0}" placeholder="Off" onchange="changeAppPing(${i}, 'pingThresholdMs', Number(this.value))" title="Ping threshold in ms (0 = off)" style="width:72px;padding:5px 7px" />
                <select onchange="changeAppPing(${i}, 'pingAction', this.value)" style="padding:5px 26px 5px 8px">
                  <option value="notify" ${(app.pingAction || 'notify') === 'notify' ? 'selected' : ''}>Notify (Safe)</option>
-                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Switch (Kicks Games)</option>
+                 <option value="auto-switch" ${app.pingAction === 'auto-switch' ? 'selected' : ''}>Auto-Switch (Reconnects)</option>
                </select>
              </div>`
           : `<span style="color:var(--muted);font-size:0.8rem">—</span>`;
