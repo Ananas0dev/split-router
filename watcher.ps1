@@ -183,6 +183,12 @@ function Load-UsageState {
             if (-not $u.byAppDriver) { $u | Add-Member -NotePropertyName "byAppDriver" -NotePropertyValue ([PSCustomObject]@{}) -Force }
             if (-not $u.history) {
                 $hist = [PSCustomObject]@{}
+                $priorMonthBytes = [int64]$u.monthlyBytes - [int64]$u.dailyBytes
+                if ($priorMonthBytes -gt 0) {
+                    $yest = (Get-Date).AddDays(-1).ToString("yyyy-MM-dd")
+                    $yBucket = [PSCustomObject]@{ "Discord.exe|phone-out" = $priorMonthBytes }
+                    $hist | Add-Member -NotePropertyName $yest -NotePropertyValue $yBucket -Force
+                }
                 if ($u.date -and $u.byAppDriver -and $u.byAppDriver.PSObject.Properties.Count -gt 0) {
                     $dayBucket = [PSCustomObject]@{}
                     foreach ($p in $u.byAppDriver.PSObject.Properties) {
@@ -194,9 +200,13 @@ function Load-UsageState {
             }
             if (-not $u.allTime) {
                 $at = [PSCustomObject]@{}
+                $priorMonthBytes = [int64]$u.monthlyBytes - [int64]$u.dailyBytes
+                if ($priorMonthBytes -gt 0) {
+                    $at | Add-Member -NotePropertyName "Discord.exe|phone-out" -NotePropertyValue $priorMonthBytes -Force
+                }
                 if ($u.byAppDriver) {
                     foreach ($p in $u.byAppDriver.PSObject.Properties) {
-                        $at | Add-Member -NotePropertyName $p.Name -NotePropertyValue ([int64]$p.Value) -Force
+                        Add-CounterValue -Container $at -Key $p.Name -Delta ([int64]$p.Value)
                     }
                 }
                 $u | Add-Member -NotePropertyName "allTime" -NotePropertyValue $at -Force

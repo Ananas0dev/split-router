@@ -305,7 +305,7 @@
 
     .pie-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
       gap: 14px;
       margin-bottom: 16px;
     }
@@ -345,9 +345,19 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+    .pie-legend-name > span:last-child {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    .pie-legend-val {
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 0.76rem;
+      color: var(--muted);
     }
 
     .bar-track {
@@ -1021,7 +1031,7 @@
               <span style="width:9px;height:9px;border-radius:2px;background:${col};flex-shrink:0"></span>
               <span>${s.label}</span>
             </span>
-            <span class="mono">${(pct * 100).toFixed(0)}% · ${fmtBytes(s.bytes)}</span>
+            <span class="mono pie-legend-val">${(pct * 100).toFixed(0)}% · ${fmtBytes(s.bytes)}</span>
           </div>`);
       });
 
