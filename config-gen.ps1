@@ -208,6 +208,7 @@ function Update-SingBoxConfig {
     $driverTags = @($enabledDrivers | ForEach-Object { [string]$_.id })
 
     $autoApps = @()
+    $preferMainApps = @()
     $appsByTarget = @{}
     $autoTargetApps = @{}
 
@@ -218,6 +219,8 @@ function Update-SingBoxConfig {
         $mode = [string]$app.mode
         if (-not $mode -or $mode -eq "auto") {
             $autoApps += $name
+        } elseif ($mode -eq "prefer-main") {
+            $preferMainApps += $name
         } elseif ($mode -like "auto:*") {
             $drvId = $mode.Substring(5)
             if ($driverTags -contains $drvId) {
@@ -258,6 +261,9 @@ function Update-SingBoxConfig {
     if ($autoApps.Count -gt 0) {
         $rules += [ordered]@{ process_name = $autoApps; outbound = "discord-route" }
     }
+    if ($preferMainApps.Count -gt 0) {
+        $rules += [ordered]@{ process_name = $preferMainApps; outbound = "prefer-main-route" }
+    }
     foreach ($drvId in $autoTargetApps.Keys) {
         $rules += [ordered]@{ process_name = @($autoTargetApps[$drvId]); outbound = "auto-$drvId" }
     }
@@ -288,6 +294,15 @@ function Update-SingBoxConfig {
         outbounds                   = $selectorOutbounds
         default                     = "wifi-out"
         interrupt_exist_connections = $true
+    }
+    if ($preferMainApps.Count -gt 0) {
+        $outbounds += [ordered]@{
+            type                        = "selector"
+            tag                         = "prefer-main-route"
+            outbounds                   = $selectorOutbounds
+            default                     = "wifi-out"
+            interrupt_exist_connections = $true
+        }
     }
     foreach ($drvId in $autoTargetApps.Keys) {
         $outbounds += [ordered]@{

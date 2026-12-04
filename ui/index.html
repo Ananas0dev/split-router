@@ -951,11 +951,12 @@
         const prev = targetSel.value;
         targetSel.innerHTML = [
           `<option value="any">Any Split Network (by priority)</option>`,
+          `<option value="prefer-main">Main First (Switch on High Ping)</option>`,
           ...drivers.map(d => `<option value="${d.id}">${d.label || d.id} (${d.interfaceName})</option>`),
           `<option value="wifi-out">Main Internet (${settings.primaryInterface})</option>`
         ].join('');
         if (prev) targetSel.value = prev;
-        document.getElementById('newAppFallback').style.display = targetSel.value === 'wifi-out' ? 'none' : '';
+        document.getElementById('newAppFallback').style.display = (targetSel.value === 'wifi-out' || targetSel.value === 'prefer-main') ? 'none' : '';
       }
 
       // Filters
@@ -985,7 +986,7 @@
     }
 
     document.getElementById('newAppTarget').addEventListener('change', e => {
-      document.getElementById('newAppFallback').style.display = e.target.value === 'wifi-out' ? 'none' : '';
+      document.getElementById('newAppFallback').style.display = (e.target.value === 'wifi-out' || e.target.value === 'prefer-main') ? 'none' : '';
     });
 
     window.setRouteMode = async (route) => {
@@ -1232,6 +1233,7 @@
     // App Rules (Clean 2-Column Target Network + Fallback Mode)
     function parseAppMode(mode) {
       if (!mode || mode === 'auto') return { target: 'any', fallback: 'fallback' };
+      if (mode === 'prefer-main') return { target: 'prefer-main', fallback: 'fallback' };
       if (mode === 'wifi-out') return { target: 'wifi-out', fallback: 'fallback' };
       if (mode.startsWith('auto:')) return { target: mode.slice(5), fallback: 'fallback' };
       return { target: mode, fallback: 'strict' };
@@ -1239,6 +1241,7 @@
 
     function buildAppMode(target, fallback) {
       if (target === 'wifi-out') return 'wifi-out';
+      if (target === 'prefer-main') return 'prefer-main';
       if (target === 'any') return 'auto';
       return fallback === 'strict' ? target : `auto:${target}`;
     }
@@ -1251,20 +1254,24 @@
       tbody.innerHTML = apps.map((app, i) => {
         const { target, fallback } = parseAppMode(app.mode);
         const isMain = target === 'wifi-out';
-        const isAutoFallback = !isMain && fallback === 'fallback';
+        const isPreferMain = target === 'prefer-main';
+        const isAutoFallback = (!isMain && fallback === 'fallback') || isPreferMain;
 
         const targetOptions = [
           `<option value="any" ${target === 'any' ? 'selected' : ''}>Any Split Network (by priority)</option>`,
+          `<option value="prefer-main" ${isPreferMain ? 'selected' : ''}>Main First (Switch on High Ping)</option>`,
           ...drivers.map(d => `<option value="${d.id}" ${target === d.id ? 'selected' : ''}>${d.label || d.id} (${d.interfaceName})</option>`),
           `<option value="wifi-out" ${isMain ? 'selected' : ''}>Main Internet (${settings?.primaryInterface || 'Wi-Fi'})</option>`
         ].join('');
 
         const fallbackCell = isMain
           ? `<span style="color:var(--muted);font-size:0.8rem">Always on Main</span>`
-          : `<select onchange="updateAppRule(${i}, '${target}', this.value)">
-               <option value="fallback" ${fallback === 'fallback' ? 'selected' : ''}>Use Main Internet</option>
-               <option value="strict" ${fallback === 'strict' ? 'selected' : ''}>Block Traffic (Strict)</option>
-             </select>`;
+          : isPreferMain
+            ? `<span style="color:var(--muted);font-size:0.8rem">Uses Main first</span>`
+            : `<select onchange="updateAppRule(${i}, '${target}', this.value)">
+                 <option value="fallback" ${fallback === 'fallback' ? 'selected' : ''}>Use Main Internet</option>
+                 <option value="strict" ${fallback === 'strict' ? 'selected' : ''}>Block Traffic (Strict)</option>
+               </select>`;
 
         const pingCell = (drivers.length >= 1 && isAutoFallback)
           ? `<div class="row" style="gap:5px">
